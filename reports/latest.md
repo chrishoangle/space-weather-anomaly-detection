@@ -1,27 +1,28 @@
 # Space Weather: Latest Automated Detection
 
-**Status: NOMINAL**. No anomaly on the most recent sample
+**Status: ANOMALY**. Detector is firing on the most recent sample
 
-_Generated 2026-12-13T21:29:07+00:00 by `scripts/run_daily_detection.py`._
+_Generated 2026-12-15T01:33:33+00:00 by `scripts/run_daily_detection.py`._
 
 | Field | Value |
 | --- | --- |
-| Newest sample | 2026-12-13T21:24:00+00:00 |
+| Newest sample | 2026-12-15T01:28:00+00:00 |
 | Data age | 0.09 h |
-| Samples scored | 2794 |
-| Samples flagged | 26 (0.9%) |
-| Latest Kp | 0.67 |
+| Samples scored | 2577 |
+| Samples flagged | 66 (2.6%) |
+| Latest Kp | 2.67 |
 | Storm class | quiet to unsettled |
+| Driving features | speed |
 
 Peak |z| over the window:
 
 | Feature | Peak abs z-score |
 | --- | --- |
-| density | 37.89 |
-| speed | 6.21 |
-| temperature | 15.63 |
+| density | 14.08 |
+| speed | 4.16 |
+| temperature | 3.44 |
 
-> Scored 2794 samples; 26 flagged.
+> Scored 2577 samples; 66 flagged.
 
 ---
 
