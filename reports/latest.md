@@ -2,26 +2,26 @@
 
 **Status: NOMINAL**. No anomaly on the most recent sample
 
-_Generated 2026-12-19T11:59:26+00:00 by `scripts/run_daily_detection.py`._
+_Generated 2026-12-21T15:10:29+00:00 by `scripts/run_daily_detection.py`._
 
 | Field | Value |
 | --- | --- |
-| Newest sample | 2026-12-19T11:56:00+00:00 |
-| Data age | 0.06 h |
-| Samples scored | 2497 |
-| Samples flagged | 70 (2.8%) |
-| Latest Kp | 1.0 |
+| Newest sample | 2026-12-21T15:06:00+00:00 |
+| Data age | 0.07 h |
+| Samples scored | 2794 |
+| Samples flagged | 116 (4.2%) |
+| Latest Kp | 1.33 |
 | Storm class | quiet to unsettled |
 
 Peak |z| over the window:
 
 | Feature | Peak abs z-score |
 | --- | --- |
-| density | 21.45 |
-| speed | 22.88 |
-| temperature | 25.37 |
+| density | 2.35 |
+| speed | 3.9 |
+| temperature | 4.28 |
 
-> Scored 2497 samples; 70 flagged.
+> Scored 2794 samples; 116 flagged.
 
 ---
 
