@@ -1,22 +1,19 @@
 {
   "status": "ok",
-  "generated_at": "2026-12-23T13:44:05+00:00",
-  "message": "Scored 2474 samples; 471 flagged.",
-  "latest_sample": "2026-12-23T13:39:00+00:00",
+  "generated_at": "2026-12-25T13:42:05+00:00",
+  "message": "Scored 2322 samples; 38 flagged.",
+  "latest_sample": "2026-12-25T13:37:00+00:00",
   "data_age_hours": 0.08,
-  "n_samples": 2474,
-  "n_flagged": 471,
-  "flagged_fraction": 0.1904,
-  "latest_kp": 1.67,
+  "n_samples": 2322,
+  "n_flagged": 38,
+  "flagged_fraction": 0.0164,
+  "latest_kp": 2.33,
   "storm_class": "quiet to unsettled",
-  "active_now": true,
+  "active_now": false,
   "peak_zscores": {
-    "speed": 18.47,
-    "density": 41.4,
-    "temperature": 111.94
+    "speed": 4.77,
+    "density": 6.91,
+    "temperature": 5.18
   },
-  "driving_features": [
-    "speed",
-    "temperature"
-  ]
+  "driving_features": []
 }
