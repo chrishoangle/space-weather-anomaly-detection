@@ -116,6 +116,7 @@
   header h1 { color: #fff; }
   header .lede { color: #c9d4e8; max-width: 52ch; }
   .stars { position: absolute; inset: 0; z-index: 1; opacity: .55; }
+  .nowrap { white-space: nowrap; }
   .kicker {
     text-transform: uppercase; letter-spacing: .12em; font-size: .72rem;
     font-weight: 700; color: #7fa8e8; margin-bottom: 14px;
@@ -125,11 +126,19 @@
     .hero-grid { grid-template-columns: minmax(0,1.02fr) minmax(0,0.98fr); gap: 44px; }
   }
   .hero-fig { margin: 0; }
-  .hero-fig a { display: block; border-radius: 10px; }
-  .hero-fig img {
-    width: 100%; height: auto; max-height: 56vh; object-fit: contain; display: block; border-radius: 10px;
-    background: #fff; border: 1px solid rgba(255,255,255,.18);
-  }
+  /* The hero is dark in both themes, so the ribbon colours are set here rather
+     than inherited from the light and dark variants the explorer uses. */
+  .hero-ribbons { min-height: 297px; }
+  .hero-ribbons .rib-head { margin: 0 0 5px; font-size: .92rem; color: #fff; }
+  .hero-ribbons .rib-head .stat { color: #ff9c9c; font-size: .92rem; font-weight: 700; }
+  .hero-ribbons .ribbon { height: 88px; background: var(--space-0); }
+  .hero-ribbons .ribbon + .rib-head { margin-top: 16px; }
+  header .hero-ribbons .ribbon .band { fill: #7fa8e8; opacity: .55; }
+  .hero-ribbons .ribbon .box { stroke: rgba(255,255,255,.28); }
+  .hero-ribbons .ribbon .hit { stroke: #ff6b6b; }
+  .hero-ribbons .xaxis { padding: 6px 0 0; font-size: .8rem; color: #c9d4e8; }
+  .hero-storm { position: relative; height: 1.5em; font-size: .8rem; font-weight: 650; color: #a9c8f8; }
+  .hero-storm span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .hero-fig figcaption {
     font-size: .8rem; color: #9fb0cc; margin-top: 10px; line-height: 1.5;
   }
@@ -522,8 +531,8 @@
   <div class="wrap wide">
     <div class="hero-grid">
       <div>
-        <div class="kicker">Space weather &middot; Anomaly detection &middot; Python, scikit-learn, GitHub Actions</div>
-        <h1>The best-scoring detector<br class="wide-only">was the worst one.</h1>
+        <div class="kicker">Space weather &middot; Anomaly detection &middot; <span class="nowrap">Python, scikit-learn,</span> GitHub Actions</div>
+        <h1>The best-scoring detector <br class="wide-only">was the worst one.</h1>
         <p class="lede">
           I built a solar-storm detector on 3,696 hours of NASA and NOAA telemetry, and
           an evaluation framework that caught the highest-recall model flagging a third
@@ -537,19 +546,13 @@
         <div class="cta-row">
           <a class="btn btn-primary" href="#explore">Try the detector</a>
           <a class="btn btn-ghost" href="https://github.com/chrishoangle/space-weather-anomaly-detection">Code</a>
-          <!-- TODO: replace with the LinkedIn or resume URL before merging. -->
-          <a class="btn btn-ghost" href="#" title="TODO: add resume or LinkedIn URL">R&eacute;sum&eacute; / LinkedIn</a>
         </div>
       </div>
       <figure class="hero-fig">
-        <a href="comparison_halloween_storms.png" title="Open the full-size figure">
-          <img src="comparison_halloween_storms.png" width="1668" height="1405"
-               alt="October 2003. Five stacked panels: solar wind speed, the Kp index, and four detectors' flags. The bottom panel, Isolation Forest fitted on quiet rows, is dense with red flags across the whole month, while the two statistical baseline panels above it stay sparse and cluster near the shaded storm window.">
-        </a>
+        <div class="hero-ribbons" id="hero-ribbons"></div>
         <figcaption>
-          October 2003, the hardest window in the set. Each red mark is a flagged hour and
-          the shaded band is the real storm. The bottom detector has the best recall score
-          on this page. It earns it by firing all month.
+          Every red line is an alert. Over this month the top detector fired 85 times and
+          the bottom one fired 207. Only one storm is in the catalogue.
         </figcaption>
       </figure>
     </div>
@@ -583,6 +586,23 @@
       <li><b>Built.</b> Two detectors behind one interface, scored on event-wise and point-wise metrics plus a quiet-period false-alarm rate.</li>
       <li><b>Found.</b> A 3&sigma; baseline beat Isolation Forest. Matching the alert budget then removed two thirds of that margin.</li>
     </ul>
+  </div>
+</section>
+
+<section id="example">
+  <div class="wrap">
+    <div class="eyebrow">Worked example</div>
+    <h2>What one storm looks like</h2>
+    <p>
+      October 2003 is a 744-hour window whose catalogued storm peaked at Kp 9 on 29 October.
+    </p>
+    <div class="tiles">
+      <div class="tile"><div class="value">54%</div><div class="label">Disturbed hours</div><div class="note">Kp 3 or higher</div></div>
+      <div class="tile"><div class="value">0.271</div><div class="label">SPC 3 sigma precision</div><div class="note">85 hours flagged</div></div>
+      <div class="tile"><div class="value">0.039</div><div class="label">Isolation Forest precision</div><div class="note">207 hours flagged</div></div>
+    </div>
+    <p class="small">Precision is the share of flagged hours within 24 hours of the peak.</p>
+    <a id="open-example" href="#explore">Open October 2003 in the explorer</a>
   </div>
 </section>
 
@@ -1489,6 +1509,41 @@
       '<rect class="box" x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '"/></svg>';
   }
 
+  // ---- hero figure --------------------------------------------------------
+  //
+  // Each detector at its own default threshold, so the counts are the published
+  // ones and do not depend on where the explorer's controls sit.
+  var HERO = [
+    ["spc_cal", "SPC 3 sigma, calendar quiet half"],
+    ["if_quiet", "Isolation Forest, Kp&lt;3 rows"]
+  ];
+
+  function dateAxis(rec) {
+    var d0 = new Date(rec.t[0] * 1000), d1 = new Date(rec.t[rec.t.length - 1] * 1000);
+    var opt = { month: "short", day: "numeric", timeZone: "UTC" };
+    return '<div class="xaxis"><span>' + d0.toLocaleDateString("en-GB", opt) +
+           "</span><span>" + d1.toLocaleDateString("en-GB", opt) + " (UTC)</span></div>";
+  }
+
+  function drawHero(rec) {
+    var said = [];
+    var rows = HERO.map(function (h) {
+      var f = flags(rec, h[0], 3, "default");
+      var count = f.filter(Boolean).length;
+      said.push(h[1] + ": " + count + " flagged hours");
+      return '<div class="rib-head"><b>' + h[1] + '</b><span class="stat">' + count +
+             " flagged</span></div>" + ribbon(rec, f, 24);
+    }).join("");
+    var t0 = rec.t[0], t1 = rec.t[rec.t.length - 1];
+    var at = (rec.peak - t0) / (t1 - t0) * 100;
+    var host = el("hero-ribbons");
+    host.innerHTML = '<div class="hero-storm"><span style="left:' + at.toFixed(1) +
+                     '%">the storm</span></div>' + rows + dateAxis(rec);
+    host.setAttribute("role", "img");
+    host.setAttribute("aria-label", "Two timelines of October 2003 with the storm window shaded. " +
+                      said.join(". ").replace(/&lt;/g, "<") + ".");
+  }
+
   function nameOf(det) {
     for (var i = 0; i < CONFIGS.length; i++) if (CONFIGS[i][0] === det) return CONFIGS[i][1];
     return det;
@@ -1619,10 +1674,7 @@
       return panel(f, rec.raw[f], rec, flag, tol, 84);
     }).join("") + panel("Kp", rec.Kp, rec, flag, tol, 84);
 
-    var d0 = new Date(rec.t[0] * 1000), d1 = new Date(rec.t[rec.t.length - 1] * 1000);
-    var opt = { month: "short", day: "numeric", timeZone: "UTC" };
-    var axis = '<div class="xaxis"><span>' + d0.toLocaleDateString("en-GB", opt) +
-               "</span><span>" + d1.toLocaleDateString("en-GB", opt) + " (UTC)</span></div>";
+    var axis = dateAxis(rec);
     el("panels").innerHTML = html + axis;
     el("tip").hidden = true;
     attachHover();
@@ -1647,6 +1699,23 @@
     storm = data.storms[parseInt(el("c-storm").value, 10)];
     render();
   }
+
+  // Put the explorer on the worked example's settings, so the figures quoted
+  // there are the figures the reader lands on.
+  function halloween() {
+    return data.storms.findIndex(function (s) { return s.name.indexOf("Halloween") >= 0; });
+  }
+
+  el("open-example").addEventListener("click", function () {
+    el("mode-default").checked = true;
+    el("c-det").value = "spc_cal";
+    el("c-cmp").value = "if_quiet";
+    el("c-sigma").value = 3;
+    el("c-tol").value = 24;
+    if (!data) return;               // the first render picks these settings up
+    el("c-storm").value = Math.max(halloween(), 0);
+    selectStorm();
+  });
 
   // Crosshair and tooltip. An HTML chart is interactive by default, so the
   // reader should be able to read values off it rather than estimate them.
@@ -1784,7 +1853,8 @@
     }).join("");
     // Default to the Halloween Storms: October 2003 is the hardest window in
     // the set and the one the hero figure shows.
-    var d = j.storms.findIndex(function (s) { return s.name.indexOf("Halloween") >= 0; });
+    var d = halloween();
+    if (d >= 0) drawHero(j.storms[d]);
     el("c-storm").value = d < 0 ? 0 : d;
     ["c-sigma", "c-tol", "c-budget"].forEach(function (id) {
       el(id).addEventListener("input", render);
@@ -1798,6 +1868,7 @@
     el("c-storm").addEventListener("change", selectStorm);
     selectStorm();
   }).catch(function (e) {
+    if (!data) el("hero-ribbons").textContent = "The timeline could not be loaded.";
     el("panels").innerHTML = '<p class="small">Could not load <code>storms.json</code> (' +
       e.message + '). This section needs to be served over http, for example ' +
       'with <code>python -m http.server</code> from the <code>docs/</code> folder. ' +
