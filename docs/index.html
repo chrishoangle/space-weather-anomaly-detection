@@ -128,17 +128,37 @@
   .hero-fig { margin: 0; }
   /* The hero is dark in both themes, so the ribbon colours are set here rather
      than inherited from the light and dark variants the explorer uses. */
-  .hero-ribbons { min-height: 297px; }
+  /* Bleeds from the content column to the right edge of the viewport. cqw is
+     measured on the header, so unlike vw it excludes a visible scrollbar. The vw
+     line is the fallback for browsers without container units. */
+  header { container-type: inline-size; }
+  .hero-ribbons {
+    min-height: 297px;
+    margin-right: calc(-24px - max(0px, (100vw - 1040px) / 2));
+    margin-right: calc(-24px - max(0px, (100cqw - 1040px) / 2));
+  }
+  /* The figure is transparent, so fade the stars out behind it. Otherwise they
+     read as data points. The figure sits below the text on narrow screens and
+     to the right of it on wide ones. */
+  .stars { -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 55%);
+           mask-image: linear-gradient(to bottom, #000 45%, transparent 55%); }
+  @media (min-width: 920px) {
+    .stars { -webkit-mask-image: linear-gradient(to right, #000 42%, transparent 50%);
+             mask-image: linear-gradient(to right, #000 42%, transparent 50%); }
+  }
   .hero-ribbons .rib-head { margin: 0 0 5px; font-size: .92rem; color: #fff; }
   .hero-ribbons .rib-head .stat { color: #ff9c9c; font-size: .92rem; font-weight: 700; }
-  .hero-ribbons .ribbon { height: 88px; background: var(--space-0); }
+  .hero-ribbons .ribbon { height: 88px; }
   .hero-ribbons .ribbon + .rib-head { margin-top: 16px; }
   header .hero-ribbons .ribbon .band { fill: #7fa8e8; opacity: .55; }
-  .hero-ribbons .ribbon .box { stroke: rgba(255,255,255,.28); }
-  .hero-ribbons .ribbon .hit { stroke: #ff6b6b; }
-  .hero-ribbons .xaxis { padding: 6px 0 0; font-size: .8rem; color: #c9d4e8; }
+  .hero-ribbons .ribbon .box { stroke: none; }
+  /* The width grows with the viewport so that consecutive flagged hours stay
+     solid when the figure is wide. */
+  .hero-ribbons .ribbon .hit { stroke: #ff6b6b; opacity: 1; stroke-width: max(1.5px, .09vw); }
+  .hero-ribbons .xaxis { padding: 6px 12px 0 0; font-size: .75rem; color: #9fb0cc; }
   .hero-storm { position: relative; height: 1.5em; font-size: .8rem; font-weight: 650; color: #a9c8f8; }
   .hero-storm span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  @media (max-width: 620px) { .hero-storm span { transform: translateX(-75%); } }
   .hero-fig figcaption {
     font-size: .8rem; color: #9fb0cc; margin-top: 10px; line-height: 1.5;
   }
@@ -1518,11 +1538,11 @@
     ["if_quiet", "Isolation Forest, Kp&lt;3 rows"]
   ];
 
-  function dateAxis(rec) {
+  function dateAxis(rec, zone) {
     var d0 = new Date(rec.t[0] * 1000), d1 = new Date(rec.t[rec.t.length - 1] * 1000);
     var opt = { month: "short", day: "numeric", timeZone: "UTC" };
     return '<div class="xaxis"><span>' + d0.toLocaleDateString("en-GB", opt) +
-           "</span><span>" + d1.toLocaleDateString("en-GB", opt) + " (UTC)</span></div>";
+           "</span><span>" + d1.toLocaleDateString("en-GB", opt) + zone + "</span></div>";
   }
 
   function drawHero(rec) {
@@ -1538,7 +1558,7 @@
     var at = (rec.peak - t0) / (t1 - t0) * 100;
     var host = el("hero-ribbons");
     host.innerHTML = '<div class="hero-storm"><span style="left:' + at.toFixed(1) +
-                     '%">the storm</span></div>' + rows + dateAxis(rec);
+                     '%">the storm</span></div>' + rows + dateAxis(rec, "");
     host.setAttribute("role", "img");
     host.setAttribute("aria-label", "Two timelines of October 2003 with the storm window shaded. " +
                       said.join(". ").replace(/&lt;/g, "<") + ".");
@@ -1674,7 +1694,7 @@
       return panel(f, rec.raw[f], rec, flag, tol, 84);
     }).join("") + panel("Kp", rec.Kp, rec, flag, tol, 84);
 
-    var axis = dateAxis(rec);
+    var axis = dateAxis(rec, " (UTC)");
     el("panels").innerHTML = html + axis;
     el("tip").hidden = true;
     attachHover();
