@@ -64,15 +64,15 @@ jobs:
 
           # Age, in whole days, of the docs/status.json currently on the branch.
           published_age=$(git show HEAD:docs/status.json 2>/dev/null | python3 -c "
-import json, sys
-from datetime import datetime, timezone
-try:
-    stamp = json.load(sys.stdin).get('generated_at')
-    age = datetime.now(timezone.utc) - datetime.fromisoformat(stamp)
-    print(int(age.total_seconds() // 86400))
-except Exception:
-    print(999)
-" 2>/dev/null || echo 999)
+          import json, sys
+          from datetime import datetime, timezone
+          try:
+              stamp = json.load(sys.stdin).get('generated_at')
+              age = datetime.now(timezone.utc) - datetime.fromisoformat(stamp)
+              print(int(age.total_seconds() // 86400))
+          except Exception:
+              print(999)
+          " 2>/dev/null || echo 999)
           echo "published status.json is ${published_age} day(s) old"
 
           if [ "$prev" = "$curr" ] && [ "$weekday" != "1" ] && [ "$published_age" -lt 2 ]; then
