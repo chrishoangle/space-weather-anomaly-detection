@@ -74,6 +74,33 @@ See [ROADMAP.md](ROADMAP.md) for the milestone plan and design decisions.
 - `tests/test_models.py`: Detector tests: index alignment, NaN handling,
   reproducibility, interface parity.
 - `tests/test_daily_detection.py`: Operational contract of the unattended job.
+- `webapp/`: Next.js site with the anomaly dashboard (see "Web App" below).
+- `legacy/`: The single-file site that `webapp/` replaces.
+
+## Web App
+
+`webapp/` is a static Next.js site with four pages: an overview, a dashboard, a
+detail page for each anomaly, and an explanation of the method. It has no server.
+The Python scripts write detector scores to `docs/storms.json`, and the browser
+applies the threshold and scores the result.
+
+```bash
+cd webapp
+npm install
+npm run dev          # http://localhost:3000
+npm run test:e2e     # builds the site, then runs the Playwright tests
+npm run screenshots  # needs the dev server running
+```
+
+Because scoring is re-implemented in TypeScript, `webapp/tests/parity.spec.ts`
+compares it with `src/evaluation.py` across 210 combinations of storm, detector,
+threshold and tolerance. After any change to the detectors or the evaluation,
+regenerate the inputs:
+
+```bash
+python scripts/export_web_data.py
+python webapp/scripts/export_parity_fixture.py
+```
 
 ## Setup
 
@@ -117,14 +144,14 @@ GitHub without needing an active kernel.
 python -m pytest tests/ -v
 ```
 
-108 tests, all passing:
+113 tests, all passing:
 
 | Module | Tests | Focus |
 | --- | --- | --- |
 | `test_preprocessing.py` | 36 | Empty frames, single rows, all-NaN columns |
 | `test_evaluation.py` | 46 | Metric definitions and undefined-value edge cases |
 | `test_models.py` | 17 | Index alignment, NaN handling, seed reproducibility |
-| `test_daily_detection.py` | 9 | Stale data reported as unknown, never "nominal" |
+| `test_daily_detection.py` | 14 | Stale data reported as unknown, never "nominal" |
 
 ## Tech Stack
 
