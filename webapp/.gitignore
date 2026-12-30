@@ -43,6 +43,7 @@ next-env.d.ts
 # generated from the Python outputs by scripts/sync-data.mjs
 /public/storms.json
 /public/status.json
+/public/preview.png
 /src/data/results.json
 
 # playwright

@@ -8,5 +8,5 @@ repository root and open `/legacy/site/`:
 python -m http.server
 ```
 
-The original is still in `docs/index.html`, because GitHub Pages publishes from
-that folder. Remove it only once Pages deploys `webapp/` instead.
+The original is still in `docs/index.html`. To go back to it, set Settings >
+Pages > Source to "Deploy from a branch", `main` and `/docs`.

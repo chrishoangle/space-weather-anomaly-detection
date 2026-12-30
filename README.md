@@ -102,6 +102,10 @@ python scripts/export_web_data.py
 python webapp/scripts/export_parity_fixture.py
 ```
 
+`.github/workflows/deploy-webapp.yml` tests the site and publishes it to GitHub
+Pages when a change to it or its data reaches `main`. It needs **Settings →
+Pages → Source** set to **GitHub Actions**.
+
 ## Setup
 
 ```bash
@@ -294,9 +298,7 @@ python scripts/export_web_data.py
 
 `docs/index.html` is a self-contained page explaining what space weather is, why
 it matters, and what this project found, written for a reader who has never
-heard of the Kp index. Publish it free via GitHub Pages: **Settings → Pages →
-Source: Deploy from a branch → `main` / `/docs`**. It then lives at
-`https://chrishoangle.github.io/space-weather-anomaly-detection/`.
+heard of the Kp index. `webapp/` replaces it as the published site.
 
 No build step, no dependencies, light and dark modes.
 

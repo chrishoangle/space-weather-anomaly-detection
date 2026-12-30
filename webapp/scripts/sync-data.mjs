@@ -28,6 +28,7 @@ mkdirSync(join(webapp, "public"), { recursive: true });
 mkdirSync(join(webapp, "src/data"), { recursive: true });
 copyFileSync(join(root, "docs/storms.json"), join(webapp, "public/storms.json"));
 copyFileSync(join(root, "docs/status.json"), join(webapp, "public/status.json"));
+copyFileSync(join(root, "docs/preview.png"), join(webapp, "public/preview.png"));
 
 const results = {
   configurations: parseCsv(join(root, "reports/detector_comparison.csv")),
