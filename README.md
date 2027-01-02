@@ -3,255 +3,168 @@
 [![tests](https://github.com/chrishoangle/space-weather-anomaly-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/chrishoangle/space-weather-anomaly-detection/actions/workflows/tests.yml)
 [![daily detection](https://github.com/chrishoangle/space-weather-anomaly-detection/actions/workflows/daily.yml/badge.svg)](https://github.com/chrishoangle/space-weather-anomaly-detection/actions/workflows/daily.yml)
 
-Detect anomalous events in NOAA solar wind and geomagnetic time series data
-using unsupervised and semi-supervised methods.
+Solar storms can disturb satellites, GPS and power grids. This project tests
+whether a detector can flag them in solar wind measurements without also
+flagging quiet hours, and whether machine learning does that better than a
+simple statistical rule.
 
-## Motivation
+**[Open the live site](https://chrishoangle.github.io/space-weather-anomaly-detection/)**
+to replay five real storms hour by hour.
 
-Space weather events (coronal mass ejections, solar flares, high-speed streams)
-can damage satellites, disrupt GPS, and affect power grids. Reliable early
-detection of anomalous solar wind behavior enables mitigation.
+[![The replay, stopped at the peak of the March 2015 storm. By then the Isolation Forest had flagged 123 hours, 20 of them inside the storm window.](docs/replay.png)](https://chrishoangle.github.io/space-weather-anomaly-detection/)
 
-## Approach
+## Results
 
-1. Ingest historical solar wind and geomagnetic data from NOAA SWPC / NASA
-   OMNIWeb.
-2. Establish baseline behavior via statistical characterization.
-3. Apply anomaly detection methods (statistical process control today,
-   Isolation Forest / autoencoder later) to identify deviations.
-4. Validate detected anomalies against known geomagnetic storm events.
-5. Deploy an interactive dashboard for real-time monitoring.
+Across five storm months (3,696 hours), all four detectors caught all five
+storms, meaning at least one alert within 24 hours of the peak. Catching a storm
+therefore does not separate them. False alarms do.
 
-## Status
+| Detector | Fitted on | Precision | Recall | Quiet hours flagged | Hours flagged |
+| --- | --- | --- | --- | --- | --- |
+| 3 sigma baseline | First half of the month | **0.394** | 0.392 | **2.4%** | 262 |
+| 3 sigma baseline | Quiet hours (Kp below 3) | 0.282 | 0.616 | 4.3% | 561 |
+| Isolation Forest | All hours | 0.254 | 0.494 | 6.1% | 471 |
+| Isolation Forest | Quiet hours (Kp below 3) | 0.136 | **0.661** | 15.6% | 1,172 |
 
-| Component | State |
+Precision and recall count hours within 24 hours of a storm's peak as storm
+hours. The rates are means over the five months, and the hours flagged are
+totals.
+
+**The detector with the highest recall was the worst one.** Isolation Forest
+fitted on quiet hours flagged between 24% and 39% of every month. Recall on its
+own would have ranked it first.
+
+**The baseline's lead shrank in a fair comparison.** At default settings, the
+best baseline beat the best forest on precision by 0.141 (p = 0.013), but it also
+flagged fewer hours, which raises precision by itself. With both flagging the
+same number of hours, the lead fell to 0.048 (p = 0.306). In a second test, the
+baseline learned only from quiet hours in the other four storms and again flagged
+the same number of hours. Its lead was 0.073 (p = 0.162). Five storms are too few
+to call either difference real.
+
+**One explanation failed its test.** Isolation Forest did worst in October 2003,
+the most disturbed month, which suggested that it struggles when storms are
+common. Across all five months, the data did not support that (Spearman
+r = -0.10, p = 0.87).
+
+[RESULTS.md](RESULTS.md) has the full tables and limitations.
+[docs/METHODOLOGICAL_REVIEW.md](docs/METHODOLOGICAL_REVIEW.md) is a critical
+review of the project's own claims, with the corrections that followed.
+
+## Data
+
+| Source | Used for |
 | --- | --- |
-| Data loaders (NOAA real-time, NASA OMNIWeb historical) | Done: `src/data_loader.py` |
-| Exploratory notebooks | Done: `notebooks/01_exploratory.ipynb`, `notebooks/02_historical_analysis.ipynb` |
-| Preprocessing / feature engineering | Done: `src/preprocessing.py` |
-| Baseline anomaly detector (statistical process control) | Done: `src/models.py`, `notebooks/03_baseline_detection.ipynb` |
-| Ground-truth storm catalog | Done: `data/storm_catalog.csv` |
-| CI (ruff + pytest on 3.11/3.12/3.13) | Done: `.github/workflows/tests.yml` |
-| Evaluation module (event-wise + point-wise) | Done: `src/evaluation.py`, 46 tests |
-| Isolation Forest detector | Done: `src/models.py`, 17 tests |
-| Detector comparison + results write-up | Done: [`RESULTS.md`](RESULTS.md) |
-| Automated daily detection job | Done: `.github/workflows/daily.yml` |
-| Streamlit dashboard | Done: `app.py` |
-| Storm onset times for lead-time metrics | **Open**: `onset_utc` blank, so no lead-time results |
-| Evaluation across all five storm windows | **Open**: only March 2015 evaluated so far |
+| [NASA OMNIWeb](https://omniweb.gsfc.nasa.gov/) (OMNI2, hourly) | Every result above: solar wind speed, density and temperature, magnetic field strength, and the Kp index of geomagnetic activity |
+| [NOAA SWPC](https://services.swpc.noaa.gov/) | The daily monitor |
+| [`data/storm_catalog.csv`](data/storm_catalog.csv) | The peak time of each storm, used for scoring |
 
-See [ROADMAP.md](ROADMAP.md) for the milestone plan and design decisions.
+The storms are Bastille Day (July 2000), Halloween (October 2003), St. Patrick's
+Day (March 2015), September 2017 and Gannon (May 2024). Their raw NASA files are
+in the repository, so the results can be reproduced offline.
 
-## Repository Layout
+## Method
 
-- `src/data_loader.py`: NOAA SWPC and NASA OMNIWeb loaders with local caching.
-- `src/preprocessing.py`: Gap interpolation, rolling statistics, first
-  difference / rate of change, dynamic pressure, and quiet-baseline z-scores.
-- `src/models.py`: `StatisticalProcessControlDetector`, a sigma-threshold
-  detector fitted on a quiet reference window.
-- `src/evaluation.py`: Event-wise and point-wise validation metrics against
-  the storm catalog, plus quiet-time false-alarm rate and detection lead time.
-- `data/storm_catalog.csv`: Ground-truth geomagnetic storm events.
-- `app.py`: Streamlit dashboard (live NOAA mode and historical storm mode).
-- `scripts/compare_detectors.py`: Head-to-head detector comparison; writes
-  `reports/`.
-- `scripts/run_daily_detection.py`: Unattended detection run for CI.
-- `notebooks/01_exploratory.ipynb`: Initial data exploration and visualization.
-- `notebooks/02_historical_analysis.ipynb`: Deeper historical analysis of the
-  March 2015 storm window.
-- `notebooks/03_baseline_detection.ipynb`: Baseline anomaly detection
-  walkthrough with quantitative evaluation.
-- `scripts/fetch_historical_data.py`: CLI helper for pulling OMNIWeb ranges.
-- `scripts/fetch_noaa_data.py`: CLI helper for pulling NOAA real-time products.
-- `scripts/_build_baseline_notebook.py`: Regenerates
-  `notebooks/03_baseline_detection.ipynb` from a plain-Python cell definition
-  and executes it.
-- `tests/test_preprocessing.py`: Unit tests for the preprocessing module.
-- `tests/test_evaluation.py`: Specification tests for the evaluation module.
-- `tests/test_models.py`: Detector tests: index alignment, NaN handling,
-  reproducibility, interface parity.
-- `tests/test_daily_detection.py`: Operational contract of the unattended job.
+- **3 sigma baseline.** An hour is flagged when any of the four solar wind
+  measurements lies more than three standard deviations from its quiet average.
+  The output names the measurement responsible.
+- **Isolation Forest.** scikit-learn, 300 trees, a fixed seed and
+  `contamination="auto"`. An hour is flagged when it is easy to separate from the
+  rest of the data. The output is a single score.
+- **Scoring.** One function in `src/evaluation.py` scores every detector. It
+  reports whether each storm was caught, precision and recall by hour, and the
+  share of quiet hours flagged.
 
-## Setup
+## Design choices
+
+- **Accuracy is not reported.** About 6.6% of the hours are storm hours, so a
+  detector that never fires would be right 93% of the time.
+- **Both detectors were fitted both ways.** Otherwise the choice of training
+  data, not the model, could have decided the result.
+- **The forest was not tuned to the known storm rate.** That would have given an
+  unsupervised model part of the answer.
+- **The daily monitor separates "no storm" from "no data".** Old or missing NOAA
+  data gives the status `unknown`, never "all clear".
+
+## Limitations
+
+- Five storms cannot establish small differences between detectors.
+- The catalog lists one storm per month. Real but unlisted activity counts as a
+  false alarm, so precision is understated.
+- For three storms, the highest Kp is 6 to 18 hours away from the catalogued
+  peak. The scores depend on that peak time.
+- Storm start times are not in the catalog yet, so the project cannot say how
+  much warning a detector gives.
+- The direction of the magnetic field (Bz) largely decides whether solar wind
+  causes a storm. The results use only field strength.
+
+## Run it
+
+With Python 3.11 or newer:
 
 ```bash
 python -m venv venv
 source venv/bin/activate
-pip install -r requirements-dev.txt   # runtime deps + pytest/jupyter
+pip install -r requirements-dev.txt
+
+python -m pytest tests/                        # 113 tests
+python scripts/compare_detectors.py --offline  # the results table
+python scripts/validate_heldout.py --offline   # the fair comparison
+streamlit run app.py                           # local dashboard
 ```
 
-Runtime-only installs (e.g. for the dashboard) can use `requirements.txt`.
-
-## Reproducing the Analyses
-
-The OMNIWeb loader caches every response under `data/raw/omniweb/`, so once
-the raw text has been fetched you can rerun everything offline.
-
-**Exploratory notebook (`01_exploratory.ipynb`)**: realtime NOAA products.
-Launch Jupyter and run all cells:
+The website is a static Next.js app, tested with Node 24:
 
 ```bash
-jupyter notebook notebooks/01_exploratory.ipynb
+cd webapp
+npm install
+npm run dev       # http://localhost:3000
+npm run test:e2e  # builds the site and runs the browser tests
 ```
 
-**Historical March 2015 analysis (`02_historical_analysis.ipynb`)**: hourly
-OMNI2 data across the St. Patrick's Day storm window. Same instructions;
-first run will fetch the data, subsequent runs use the cache.
+## How the site works
 
-**Baseline detection (`03_baseline_detection.ipynb`)**: regenerate and
-execute end-to-end:
+Python writes the detector scores to `docs/storms.json`. The browser applies the
+threshold and scores the result, so the site needs no server. A test compares
+that browser code with `src/evaluation.py` in 210 cases.
 
-```bash
-python scripts/_build_baseline_notebook.py
-```
-
-That script writes the notebook with cell outputs so it renders correctly on
-GitHub without needing an active kernel.
-
-## Running the Tests
-
-```bash
-python -m pytest tests/ -v
-```
-
-108 tests, all passing:
-
-| Module | Tests | Focus |
-| --- | --- | --- |
-| `test_preprocessing.py` | 36 | Empty frames, single rows, all-NaN columns |
-| `test_evaluation.py` | 46 | Metric definitions and undefined-value edge cases |
-| `test_models.py` | 17 | Index alignment, NaN handling, seed reproducibility |
-| `test_daily_detection.py` | 9 | Stale data reported as unknown, never "nominal" |
-
-## Tech Stack
-
-- Python (pandas, NumPy, scikit-learn)
-- Matplotlib / Plotly for visualization
-- Streamlit for the (planned) dashboard
-- Pytest for unit tests
-
-## Data Sources
-
-- [NOAA SWPC](https://services.swpc.noaa.gov/) real-time and historical products
-- [NASA OMNIWeb](https://omniweb.gsfc.nasa.gov/) historical archive
-- Known storm event catalog (see `CLAUDE.md`) for validation
-
-## Headline Result
-
-Across **all five catalogued storms** (3,696 hourly samples), every
-configuration detected every storm, so detection is not the discriminating
-problem. Restraint is. On restraint, **the 3σ statistical baseline beat
-Isolation Forest decisively**: precision 0.394 vs 0.254 and a quiet-time
-false-alarm rate of 2.4% vs 6.1%.
-
-The gap widens where the problem gets hard. In October 2003, a month with
-Kp ≥ 3 in 54% of its hours, Isolation Forest collapses to F1 0.062 while the
-baseline holds at 0.343. The reason is general: an unsupervised model that
-defines "anomalous" as "rare in training data" fails when the base rate shifts,
-which is exactly when a monitor matters most. The baseline is anchored to an
-explicit quiet reference and survives.
-
-Full numbers, per-window breakdown, and five stated limitations are in
-[RESULTS.md](RESULTS.md).
-
-## Evaluation Approach
-
-Point-wise classification metrics are misleading for time-series anomaly
-detection, so this project reports two families side by side:
-
-- **Event-wise**: each catalogued storm is one unit. Was it detected within a
-  stated tolerance window? This answers "would an operator have been warned?"
-- **Point-wise**: each timestamp scored independently. Included because
-  event-wise recall alone would reward a detector that fires constantly.
-
-Also reported: **quiet-time false-alarm rate** (detections during independently
-confirmed Kp < 3 periods) and **detection lead time** relative to storm onset.
-
-Accuracy is deliberately never reported: with a ~5% positive class, a detector
-that flags nothing scores 95%.
-
-## Automation
-
-`.github/workflows/daily.yml` runs `scripts/run_daily_detection.py` every day
-at 06:15 UTC, scores the last 72 h of NOAA data, and commits
-`reports/latest.md` and `reports/latest.json` back to the repository.
-
-The design constraint worth noting: the job distinguishes "no storm" from "no
-data". Stale or unavailable upstream data produces an explicit `unknown`
-status, and only an internal bug exits non-zero. A monitor that silently
-reports "all clear" because its fetch broke a week ago is worse than no
-monitor.
-
-## Dashboard
-
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-Historical mode scores a catalogued storm window with the ground-truth window
-shaded and the measured metrics shown beneath; the sigma threshold and hit
-tolerance are adjustable so the precision/recall trade-off is visible directly.
-Live mode pulls current NOAA data. All metrics come from `src.evaluation`, so
-the dashboard and `RESULTS.md` cannot disagree.
-
-The OMNI2 responses for all five storm windows are committed under
-`data/raw/omniweb/` (~170 KB), so the dashboard and every result in
-`RESULTS.md` reproduce with no network access.
-
-
-### Validation and review
-
-- `scripts/validate_heldout.py` runs leave-one-storm-out validation and a hit
-  tolerance sweep, removing the in-sample leakage and the single fixed operating
-  point that the main comparison carries. Results in `reports/heldout_validation.csv`
-  and `reports/tolerance_sweep.csv`, discussed in RESULTS.md sections 4.7 and 4.8.
-- `docs/METHODOLOGICAL_REVIEW.md` is an adversarial audit of this project's own
-  claims, including the two that were found to overstate the evidence and the
-  corrections applied.
-
-### Explainer page and browser dashboard
-
-`docs/index.html` also carries a fully client-side version of the dashboard.
-Detector outputs are precomputed by `scripts/export_web_data.py` into
-`docs/storms.json` (126 KB gzipped), and the storm picker, sigma threshold and
-hit tolerance are applied in the browser. Since neither slider requires
-refitting, no server is involved, which is what allows an interactive tool to
-run on GitHub Pages. All 180 storm and detector and threshold combinations were
-verified to match `src/evaluation.py` exactly.
-
-Regenerate the export after any change to the detectors:
+After a change to the detectors or the scoring, regenerate the inputs:
 
 ```bash
 python scripts/export_web_data.py
+python webapp/scripts/export_parity_fixture.py
 ```
 
-### Explainer page
+The film on the home page is drawn from the same scores with Remotion, which is
+free for individuals and small companies
+([licence](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md)). The
+finished files are in the repository. To draw them again, run `npm install` and
+`npm run render` in `film/`.
 
-`docs/index.html` is a self-contained page explaining what space weather is, why
-it matters, and what this project found, written for a reader who has never
-heard of the Kp index. Publish it free via GitHub Pages: **Settings → Pages →
-Source: Deploy from a branch → `main` / `/docs`**. It then lives at
-`https://chrishoangle.github.io/space-weather-anomaly-detection/`.
+A push to `main` that changes the site or its data tests it and publishes it to
+GitHub Pages. In the repository settings, the Pages source must be **GitHub
+Actions**.
 
-No build step, no dependencies, light and dark modes.
+## Daily monitor
 
-### Deploying the dashboard
+Once a day, a GitHub Action scores the last 72 hours of NOAA data and saves the
+result to [`reports/latest.md`](reports/latest.md). It runs the 3 sigma rule on
+speed, density and temperature, with the first 60% of those hours as its
+baseline. The results above do not measure this setup. For real alerts, use
+[NOAA SWPC](https://www.swpc.noaa.gov/).
 
-The app runs on [Streamlit Community Cloud](https://share.streamlit.io) with no
-changes:
+## Repository
 
-1. Sign in with GitHub and authorise access to this repository.
-2. New app → this repo, branch `main`, main file `app.py`.
-3. Deploy. `requirements.txt` and `.streamlit/config.toml` are picked up
-   automatically.
+| Path | Contents |
+| --- | --- |
+| `src/` | Data loading, preprocessing, both detectors, scoring |
+| `scripts/` | Comparison, held-out test, daily monitor, data export |
+| `tests/` | Python tests |
+| `notebooks/` | Data exploration and the first baseline |
+| `reports/` | Result tables, charts and the latest daily run |
+| `webapp/`, `film/` | The website and its film |
+| `app.py` | Streamlit dashboard |
+| `legacy/` | The earlier single-page site |
 
-Historical mode works immediately on a cold start because the OMNI2 cache is in
-the repository. Live mode calls `services.swpc.noaa.gov` at request time and
-degrades to an explicit error message if NOAA is unreachable.
-
-## Roadmap
-
-See [ROADMAP.md](ROADMAP.md). Highest-value open items: populate `onset_utc`
-so lead-time metrics become available, and evaluate all five storm windows
-rather than one.
+Next steps are in [ROADMAP.md](ROADMAP.md). The first is to add storm start times,
+which would make it possible to measure warning time.

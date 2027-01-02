@@ -1,0 +1,76 @@
+name: deploy-webapp
+
+# Publishes webapp/ to GitHub Pages. Needs Settings > Pages > Source set to
+# "GitHub Actions"; with "Deploy from a branch", Pages serves docs/ instead.
+#
+# The daily job's commits do not need a redeploy: the live tile reads
+# docs/status.json from the main branch when the page loads.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "webapp/**"
+      - "docs/storms.json"
+      - "docs/preview.png"
+      - "reports/detector_comparison.csv"
+      - "reports/heldout_summary.json"
+      - "reports/tolerance_sweep.csv"
+      - ".github/workflows/deploy-webapp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Test before publishing
+        run: npm run test:e2e
+
+      - id: pages
+        uses: actions/configure-pages@v6
+
+      - name: Build for the Pages address
+        run: npm run build
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: webapp/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

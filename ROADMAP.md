@@ -3,9 +3,8 @@
 Milestones are **self-contained and resumable**: each one leaves the repo in a
 coherent, presentable state.
 
-**Status: Milestones 0, 1, 3, 4, 5, 6 are complete.** The two open items are
-Milestone 2 (storm onset times, which unlock lead-time metrics) and evaluating
-all five storm windows instead of one, both listed under "Open work" below.
+**Status: Milestones 0, 1, 3, 4, 5, 6 are complete.** The open item is
+Milestone 2 (storm onset times, which unlock lead-time metrics).
 
 `[AI]` = generated infrastructure, no learning value, don't hand-write it.
 `[ME]` = implement it yourself. These are the parts you will be asked about.

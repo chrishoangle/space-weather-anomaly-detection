@@ -1,0 +1,1901 @@
+<!DOCTYPE html>
+<html lang="en" data-palette="#2a78d6,#eb6834">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rare-Event Detection: Evaluation Methodology, Christopher Le</title>
+<meta name="description" content="An evaluation framework for rare-event anomaly detection on NASA and NOAA solar wind telemetry. The highest-recall detector was the worst one, and re-testing showed two thirds of the headline result was an operating-point artifact.">
+
+<!-- Social preview. Without these a shared link renders as an untitled grey
+     box on LinkedIn, Slack and iMessage. og:image must be an absolute URL. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Christopher Le">
+<meta property="og:title" content="The best-scoring detector was the worst one">
+<meta property="og:description" content="An evaluation framework for rare-event detection. The configuration with the highest recall earned it by flagging a third of every month, and re-testing at matched alert budgets removed two thirds of the headline result.">
+<meta property="og:url" content="https://chrishoangle.github.io/space-weather-anomaly-detection/">
+<meta property="og:image" content="https://chrishoangle.github.io/space-weather-anomaly-detection/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Solar wind speed over March 2015 with detector flags in red, beside the headline result that the highest-recall configuration flagged a third of the month.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The best-scoring detector was the worst one">
+<meta name="twitter:description" content="The highest-recall detector was the worst one. An evaluation framework for rare-event detection.">
+<meta name="twitter:image" content="https://chrishoangle.github.io/space-weather-anomaly-detection/preview.png">
+<link rel="canonical" href="https://chrishoangle.github.io/space-weather-anomaly-detection/">
+
+<!-- Inline SVG favicon: a sun and a flare, no extra request. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1424'/%3E%3Ccircle cx='11' cy='16' r='6' fill='%23eda100'/%3E%3Cpath d='M19 9c5 3 5 11 0 14' stroke='%23e34948' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1: #fcfcfb;
+    --surface-2: #f1f1ed;
+    --page: #f9f9f7;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    /* #898781 measured 3.4:1 on the light surfaces, below WCAG AA for
+       body text. #6c6b66 clears 4.5:1 on all three light backgrounds. */
+    --text-muted: #6c6b66;
+    --grid: #e1e0d9;
+    --baseline: #c3c2b7;
+    --border: rgba(11,11,11,0.10);
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --critical: #d03b3b;
+    --good: #006300;
+    --space-0: #0d1424;
+    --space-1: #16213c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface-1: #1a1a19;
+      --surface-2: #232321;
+      --page: #0d0d0d;
+      --text-primary: #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted: #898781;
+      --grid: #2c2c2a;
+      --baseline: #383835;
+      --border: rgba(255,255,255,0.10);
+      --series-1: #3987e5;
+      --series-2: #d95926;
+      --critical: #e66767;
+      --good: #0ca30c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 24px; }
+  .wrap.wide { max-width: 1040px; }
+  h1, h2, h3 { line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h1 { font-size: clamp(1.9rem, 5.2vw, 2.95rem); font-weight: 700; }
+  h2 { font-size: clamp(1.35rem, 3.4vw, 1.85rem); font-weight: 650; margin-top: 8px; }
+  h3 { font-size: 1.05rem; font-weight: 650; }
+  p { margin: 0 0 16px; }
+  a { color: var(--series-1); }
+  .lede { font-size: 1.12rem; color: var(--text-secondary); }
+  .small { font-size: 0.88rem; color: var(--text-muted); }
+  /* The forced break shapes the headline on desktop. On a phone it just adds
+     a third ragged line, so let the text wrap on its own. */
+  @media (max-width: 620px) { .wide-only { display: none; } }
+  .eyebrow {
+    text-transform: uppercase; letter-spacing: .1em; font-size: .72rem;
+    font-weight: 700; color: var(--text-muted); margin-bottom: 14px;
+  }
+
+  /* Visible focus ring everywhere. The explorer is keyboard-driven and the
+     browser default outline disappears against the dark hero. */
+  :focus-visible {
+    outline: 2px solid var(--series-1);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  header :focus-visible { outline-color: #9ec5ff; }
+  .skip {
+    position: absolute; left: -9999px; top: 0; z-index: 20;
+    background: #fff; color: var(--space-0); padding: 10px 16px;
+    border-radius: 0 0 8px 0; font-weight: 650; font-size: .9rem;
+  }
+  .skip:focus { left: 0; }
+
+  /* ---- hero ---- */
+  header {
+    background: linear-gradient(170deg, var(--space-0) 0%, var(--space-1) 100%);
+    color: #fff; padding: 56px 0 50px; position: relative; overflow: hidden;
+  }
+  header .wrap { position: relative; z-index: 2; }
+  header h1 { color: #fff; }
+  header .lede { color: #c9d4e8; max-width: 52ch; }
+  .stars { position: absolute; inset: 0; z-index: 1; opacity: .55; }
+  .nowrap { white-space: nowrap; }
+  .kicker {
+    text-transform: uppercase; letter-spacing: .12em; font-size: .72rem;
+    font-weight: 700; color: #7fa8e8; margin-bottom: 14px;
+  }
+  .hero-grid { display: grid; gap: 34px; align-items: center; }
+  @media (min-width: 920px) {
+    .hero-grid { grid-template-columns: minmax(0,1.02fr) minmax(0,0.98fr); gap: 44px; }
+  }
+  .hero-fig { margin: 0; }
+  /* The hero is dark in both themes, so the ribbon colours are set here rather
+     than inherited from the light and dark variants the explorer uses. */
+  /* Bleeds from the content column to the right edge of the viewport. cqw is
+     measured on the header, so unlike vw it excludes a visible scrollbar. The vw
+     line is the fallback for browsers without container units. */
+  header { container-type: inline-size; }
+  .hero-ribbons {
+    min-height: 297px;
+    margin-right: calc(-24px - max(0px, (100vw - 1040px) / 2));
+    margin-right: calc(-24px - max(0px, (100cqw - 1040px) / 2));
+  }
+  /* The figure is transparent, so fade the stars out behind it. Otherwise they
+     read as data points. The figure sits below the text on narrow screens and
+     to the right of it on wide ones. */
+  .stars { -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 55%);
+           mask-image: linear-gradient(to bottom, #000 45%, transparent 55%); }
+  @media (min-width: 920px) {
+    .stars { -webkit-mask-image: linear-gradient(to right, #000 42%, transparent 50%);
+             mask-image: linear-gradient(to right, #000 42%, transparent 50%); }
+  }
+  .hero-ribbons .rib-head { margin: 0 0 5px; font-size: .92rem; color: #fff; }
+  .hero-ribbons .rib-head .stat { color: #ff9c9c; font-size: .92rem; font-weight: 700; }
+  .hero-ribbons .ribbon { height: 88px; }
+  .hero-ribbons .ribbon + .rib-head { margin-top: 16px; }
+  header .hero-ribbons .ribbon .band { fill: #7fa8e8; opacity: .55; }
+  .hero-ribbons .ribbon .box { stroke: none; }
+  /* The width grows with the viewport so that consecutive flagged hours stay
+     solid when the figure is wide. */
+  .hero-ribbons .ribbon .hit { stroke: #ff6b6b; opacity: 1; stroke-width: max(1.5px, .09vw); }
+  .hero-ribbons .xaxis { padding: 6px 12px 0 0; font-size: .75rem; color: #9fb0cc; }
+  .hero-storm { position: relative; height: 1.5em; font-size: .8rem; font-weight: 650; color: #a9c8f8; }
+  .hero-storm span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  @media (max-width: 620px) { .hero-storm span { transform: translateX(-75%); } }
+  .hero-fig figcaption {
+    font-size: .8rem; color: #9fb0cc; margin-top: 10px; line-height: 1.5;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 24px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18);
+    color: #e6edf9; border-radius: 999px; padding: 7px 14px;
+    font-size: .82rem; font-weight: 600; line-height: 1.3;
+  }
+  .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #7fa8e8; flex: none; }
+  .chip.hot .dot { background: var(--series-2); }
+  .chip.ok .dot { background: #5bc96b; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .btn {
+    display: inline-block; padding: 10px 18px; border-radius: 8px;
+    font-size: .93rem; font-weight: 600; text-decoration: none;
+    transition: background-color .15s, color .15s;
+  }
+  .btn-primary { background: #fff; color: var(--space-0); }
+  .btn-primary:hover { background: #dbe6f7; }
+  .btn-ghost { border: 1px solid rgba(255,255,255,.32); color: #fff; }
+  .btn-ghost:hover { background: rgba(255,255,255,.10); }
+
+  section { padding: 46px 0; }
+  section + section { border-top: 1px solid var(--border); }
+
+  /* ---- stakes strip ---- */
+  .stakes { background: var(--surface-2); padding: 28px 0; }
+  .stakes-grid {
+    display: grid; gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  }
+  .stake { display: flex; gap: 13px; align-items: baseline; }
+  .stake .big {
+    font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em;
+    line-height: 1.1; flex: none; font-variant-numeric: tabular-nums;
+  }
+  .stake p { margin: 0; font-size: .87rem; color: var(--text-secondary); line-height: 1.5; }
+
+  /* ---- executive summary ---- */
+  .summary { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 14px; }
+  .summary li {
+    margin: 0; padding-left: 16px; border-left: 3px solid var(--border);
+    font-size: 1.02rem; color: var(--text-secondary);
+  }
+  .summary b { color: var(--text-primary); }
+
+  /* ---- chart shell ---- */
+  .chart-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+  .chart-title { font-size: 1rem; font-weight: 650; margin-bottom: 2px; }
+  .chart-sub { font-size: .84rem; color: var(--text-muted); margin-bottom: 18px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; font-size: .84rem; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; flex: none; }
+  .swatch.ring { border-radius: 50%; background: transparent; border: 2px solid var(--series-1); width: 12px; height: 12px; }
+  .swatch.solid-dot { border-radius: 50%; background: var(--series-1); width: 12px; height: 12px; }
+  .swatch.tick { width: 3px; height: 13px; border-radius: 1px; background: var(--series-2); }
+
+  /* ---- precision bars ---- */
+  .bars { display: grid; gap: 12px; }
+  .bar-row { display: grid; grid-template-columns: 175px 1fr 52px; align-items: center; gap: 12px; font-size: .85rem; }
+  .bar-label { color: var(--text-secondary); text-align: right; line-height: 1.3; }
+  .track { position: relative; height: 20px; background: transparent; border-left: 2px solid var(--baseline); }
+  .bar { height: 20px; border-radius: 0 4px 4px 0; transition: filter .15s; cursor: default; position: relative; }
+  .bar:hover { filter: brightness(1.12); }
+  .bar-value { font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
+  .tip {
+    display: none; position: absolute; right: 0; bottom: 100%;
+    margin-bottom: 7px; background: var(--text-primary); color: var(--page);
+    padding: 7px 11px; border-radius: 7px; font-size: .78rem;
+    pointer-events: none; z-index: 5; line-height: 1.5; width: max-content;
+    max-width: min(280px, 60vw);
+  }
+  .bar:hover .tip { display: block; }
+  .axis { display: flex; justify-content: space-between; font-size: .74rem;
+          color: var(--text-muted); margin: 10px 0 0 187px; font-variant-numeric: tabular-nums; }
+
+  /* ---- dumbbell ----
+     Built from HTML rather than SVG on purpose: an SVG viewBox scales its own
+     text down with the container, so the labels would be unreadable at phone
+     width. Grid rows reflow instead. */
+  .dumb { display: grid; gap: 10px; margin-top: 4px; }
+  .dumb-row { display: grid; grid-template-columns: 150px 1fr 112px; align-items: center; gap: 12px; font-size: .85rem; }
+  .dumb-name { color: var(--text-secondary); text-align: right; line-height: 1.3; }
+  .dumb-track { position: relative; height: 24px; border-left: 2px solid var(--baseline); }
+  .dumb-track .gl { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); }
+  .dumb-link { position: absolute; top: 11px; height: 2px; background: var(--baseline); }
+  .dumb-pt { position: absolute; top: 6px; width: 12px; height: 12px; border-radius: 50%; margin-left: -6px; }
+  .dumb-pt.def { background: var(--page); border: 2px solid var(--series-1); }
+  .dumb-pt.mat { background: var(--series-1); }
+  .dumb-if { position: absolute; top: 3px; width: 3px; height: 18px; margin-left: -1.5px; border-radius: 1px; background: var(--series-2); }
+  .dumb-val { font-variant-numeric: tabular-nums; text-align: right; color: var(--text-secondary); white-space: nowrap; }
+  .dumb-val b { color: var(--text-primary); }
+  .dumb-axis { position: relative; height: 1.15em; margin: 8px 124px 0 162px;
+               font-size: .74rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .dumb-axis span { position: absolute; transform: translateX(-50%); }
+  .dumb-axis span:first-child { transform: none; }
+  .dumb-axis span:last-child { transform: translateX(-100%); }
+  .takeaway {
+    margin-top: 20px; padding: 16px 20px; border-radius: 10px;
+    background: var(--surface-2); font-size: .98rem; line-height: 1.55;
+  }
+  .takeaway b { font-weight: 650; }
+
+  /* ---- build flow ---- */
+  .flow { display: grid; gap: 10px; margin: 24px 0 6px; }
+  @media (min-width: 860px) { .flow { grid-template-columns: repeat(5, 1fr); gap: 8px; } }
+  .node {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 11px; padding: 14px 15px; position: relative;
+  }
+  .node .nt { font-size: .82rem; font-weight: 700; letter-spacing: .02em; }
+  .node .nd { font-size: .78rem; color: var(--text-muted); line-height: 1.45; margin-top: 5px; }
+  .node.split { border-color: var(--series-1); }
+  .node.split .nt { color: var(--series-1); }
+  .node::after {
+    content: "\2193"; position: absolute; left: 50%; bottom: -17px;
+    transform: translateX(-50%); color: var(--text-muted); font-size: .9rem; line-height: 1;
+  }
+  .node:last-child::after { content: none; }
+  @media (min-width: 860px) {
+    .node::after { content: "\2192"; left: auto; right: -14px; bottom: auto; top: 50%; transform: translateY(-50%); }
+  }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px; font-size: .78rem;
+    font-weight: 600; border-radius: 7px; padding: 6px 11px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary);
+  }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; }
+
+  /* ---- lessons ---- */
+  .lessons { display: grid; gap: 14px; margin-top: 24px; }
+  @media (min-width: 720px) { .lessons { grid-template-columns: 1fr 1fr; } }
+  .lesson {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-left: 3px solid var(--series-1); border-radius: 0 11px 11px 0; padding: 18px 20px;
+  }
+  .lesson h3 { margin-bottom: 7px; }
+  .lesson p { margin: 0; font-size: .89rem; color: var(--text-secondary); line-height: 1.55; }
+
+  /* ---- generic ---- */
+  figure { margin: 26px 0; }
+  figcaption { font-size: .84rem; color: var(--text-muted); margin-top: 10px; line-height: 1.5; }
+  .diagram { width: 100%; height: auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; }
+  img.figure { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+
+  details { margin-top: 18px; }
+  summary { cursor: pointer; font-size: .85rem; color: var(--text-secondary); }
+  /* Wide tables scroll inside their own box. Without this the five-column
+     matched-budget table, which is visible by default, pushes the whole
+     document sideways at phone width. */
+  .tscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 12px; }
+  .tscroll table { margin-top: 0; min-width: 420px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: .82rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  th { color: var(--text-secondary); font-weight: 650; }
+
+  .callout {
+    border-left: 3px solid var(--series-2); background: var(--surface-1);
+    padding: 18px 22px; border-radius: 0 10px 10px 0; margin: 26px 0;
+  }
+  .callout h3 { margin-bottom: 8px; }
+  .callout p:last-child { margin-bottom: 0; }
+
+  /* ---- appendix ---- */
+  .apx {
+    margin: 0; border: 1px solid var(--border); border-radius: 11px;
+    background: var(--surface-1); overflow: hidden;
+  }
+  .apx + .apx { margin-top: 10px; }
+  .apx > summary {
+    padding: 15px 20px; font-size: .95rem; font-weight: 650;
+    color: var(--text-primary); list-style: none; display: flex;
+    align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .apx > summary::-webkit-details-marker { display: none; }
+  .apx > summary::after { content: "+"; color: var(--text-muted); font-weight: 400; font-size: 1.2rem; flex: none; }
+  .apx[open] > summary::after { content: "\2212"; }
+  .apx > summary:hover { background: var(--surface-2); }
+  .apx .apx-body { padding: 2px 20px 20px; }
+  .apx .apx-body > :last-child { margin-bottom: 0; }
+  .apx .apx-body p, .apx .apx-body li { font-size: .91rem; color: var(--text-secondary); }
+
+  /* ---- interactive explorer ---- */
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr));
+              gap: 14px; margin: 20px 0 10px; padding: 18px;
+              background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; }
+  .ctl { display: flex; flex-direction: column; gap: 7px; font-size: .82rem;
+         color: var(--text-secondary); font-weight: 600; }
+  .ctl b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  .ctl.disabled { opacity: .45; }
+  .ctl select, .ctl input[type=range] { width: 100%; }
+  .ctl select { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border);
+                background: var(--page); color: var(--text-primary); font-size: .86rem; }
+  .ctl input[type=range] { accent-color: var(--series-1); }
+
+  /* Segmented toggle. Real radios so arrow keys and screen readers work; the
+     input is clipped rather than display:none, which would drop it from the
+     tab order. */
+  /* position:relative matters: the inputs below are absolutely positioned and
+     would otherwise anchor to whatever positioned ancestor they happen to find,
+     which puts them somewhere else on the page entirely. */
+  .seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 8px;
+         overflow: hidden; position: relative; }
+  .seg input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+               overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .seg label {
+    flex: 1; text-align: center; padding: 8px 10px; font-size: .82rem; font-weight: 650;
+    color: var(--text-secondary); background: var(--page); cursor: pointer;
+    transition: background-color .12s, color .12s;
+    border-right: 1px solid var(--border); line-height: 1.3;
+  }
+  .seg label:last-of-type { border-right: 0; }
+  .seg label:hover { background: var(--surface-2); }
+  .seg input:checked + label { background: var(--series-1); color: #fff; }
+  .seg input:focus-visible + label { outline: 2px solid var(--series-1); outline-offset: -3px; }
+  .seg-note { font-size: .76rem; font-weight: 500; color: var(--text-muted); line-height: 1.45; }
+
+  /* ---- explorer: diagnostics row ---- */
+  .ex-grid { display: grid; gap: 14px; margin-top: 14px; }
+  @media (min-width: 800px) { .ex-grid { grid-template-columns: minmax(0,0.85fr) minmax(0,1.15fr); } }
+  /* The two cards sit side by side and the curve is the taller of them, so let
+     the matrix grow into the leftover height instead of leaving a gap. */
+  .ex-grid > .chart-card { display: flex; flex-direction: column; }
+  .ex-grid .cm { flex: 1; align-content: stretch; }
+  .ex-grid .cm .cell { display: flex; flex-direction: column; justify-content: center; }
+
+  /* 2x2 confusion matrix. Laid out as a real grid with corner labels rather
+     than a table, so the four counts stay square at any width. */
+  .cm { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .cm .ch {
+    font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--text-muted); display: flex; align-items: center; justify-content: center;
+    text-align: center; line-height: 1.3; padding: 2px;
+  }
+  .cm .rh { justify-content: flex-end; text-align: right; max-width: 92px; }
+  .cm .cell {
+    border: 1px solid var(--border); border-radius: 9px; padding: 12px 10px; text-align: center;
+    background: var(--surface-2); position: relative; overflow: hidden;
+  }
+  .cm .cell .fill { position: absolute; inset: 0; background: currentColor; opacity: .13; }
+  .cm .cell .n {
+    position: relative; font-size: 1.5rem; font-weight: 700; line-height: 1.05;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  }
+  .cm .cell .k { position: relative; font-size: .7rem; font-weight: 650; margin-top: 3px; color: var(--text-secondary); }
+  .cm .good { color: var(--good); }
+  .cm .bad { color: var(--critical); }
+  .cm .neutral { color: var(--text-muted); }
+  .cm-note { font-size: .76rem; color: var(--text-muted); margin-top: 10px; line-height: 1.5; }
+
+  /* ---- precision-recall curve ---- */
+  .prc { width: 100%; height: auto; display: block; margin-top: 4px; }
+  .prc .frame { stroke: var(--grid); fill: none; stroke-width: 1; }
+  .prc .gl { stroke: var(--grid); stroke-width: 1; stroke-dasharray: 2 3; }
+  .prc .other { fill: none; stroke: var(--baseline); stroke-width: 1.4; opacity: .55; }
+  .prc .curve { fill: none; stroke: var(--series-1); stroke-width: 2.4; }
+  .prc .curve.forest { stroke: var(--series-2); }
+  .prc .now { fill: var(--critical); stroke: var(--page); stroke-width: 2; }
+  .prc text { fill: var(--text-muted); font-size: 10px; font-family: system-ui, sans-serif;
+              font-variant-numeric: tabular-nums; }
+  .prc .atitle { fill: var(--text-secondary); font-size: 10.5px; font-weight: 650; }
+
+  /* ---- side-by-side flag ribbons ---- */
+  .ribbon { display: block; width: 100%; height: 46px; }
+  .ribbon .band { fill: #bcd4ef; opacity: .5; }
+  .ribbon .box { fill: none; stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .ribbon .hit { stroke: var(--critical); stroke-width: 1.1; vector-effect: non-scaling-stroke; opacity: .9; }
+  .rib-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline;
+              margin: 14px 0 3px; font-size: .84rem; }
+  .rib-head b { font-weight: 650; }
+  .rib-head .stat { color: var(--text-muted); font-size: .79rem; font-variant-numeric: tabular-nums; }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .ribbon .band { fill: #22364f; }
+  }
+
+  /* ---- alert-rate calendar heatmap ---- */
+  .heat { display: grid; gap: 7px; margin-top: 6px; }
+  .heat-row { display: grid; grid-template-columns: 172px minmax(0,1fr); gap: 11px; align-items: center; }
+  .heat-name { font-size: .82rem; color: var(--text-secondary); text-align: right; line-height: 1.25; }
+  .heat-name.me { color: var(--text-primary); font-weight: 650; }
+  .heat-cells { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr);
+                gap: 2px; height: 24px; }
+  .heat-cells i { border-radius: 2px; background: var(--critical); display: block; }
+  .heat-axis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 2px;
+               margin-left: 183px; font-size: .64rem; color: var(--text-muted);
+               font-variant-numeric: tabular-nums; }
+  .heat-axis span { text-align: center; overflow: hidden; }
+  .heat-scale { display: flex; align-items: center; gap: 8px; font-size: .76rem;
+                color: var(--text-muted); margin-top: 14px; }
+  .heat-scale .ramp { display: flex; gap: 2px; }
+  .heat-scale .ramp i { width: 16px; height: 11px; border-radius: 2px; background: var(--critical); }
+  @media (max-width: 620px) {
+    .heat-row { grid-template-columns: 1fr; gap: 3px; }
+    .heat-name { text-align: left; }
+    .heat-axis { margin-left: 0; }
+    .heat { gap: 13px; }
+  }
+
+  /* ---- live monitor status ---- */
+  .status-card {
+    display: grid; gap: 14px; align-items: center; margin-top: 22px;
+    grid-template-columns: auto minmax(0,1fr);
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-left: 3px solid var(--baseline); border-radius: 0 12px 12px 0; padding: 17px 20px;
+  }
+  .status-card.ok { border-left-color: var(--good); }
+  .status-card.alert { border-left-color: var(--series-2); }
+  .status-card.unknown { border-left-color: var(--text-muted); }
+  .status-led { width: 11px; height: 11px; border-radius: 50%; background: var(--text-muted); }
+  .status-card.ok .status-led { background: var(--good); }
+  .status-card.alert .status-led { background: var(--series-2); }
+  .status-head { font-size: .95rem; font-weight: 650; }
+  .status-sub { font-size: .81rem; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px,1fr)); gap: 14px; margin: 26px 0 8px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 17px 18px; }
+  .tile .value { font-size: 2.05rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; }
+  .tile .label { font-size: .82rem; font-weight: 650; color: var(--text-secondary); margin-top: 8px; }
+  .tile .note { font-size: .78rem; color: var(--text-muted); margin-top: 6px; line-height: 1.45; }
+  .tiles.metrics { margin-top: 16px; }
+  .tiles.metrics .value { font-size: 1.72rem; }
+
+  .panel { display: block; width: 100%; height: 84px; }
+  .panel .series { fill: none; stroke: var(--series-1); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+  .panel .flags circle { fill: var(--critical); }
+  .panel .band { fill: #bcd4ef; opacity: .5; }
+  .panel .grid { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .panel text { fill: var(--text-muted); font-size: 11px;
+                font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .panel .ptitle { fill: var(--text-secondary); font-weight: 650; font-size: 12px; }
+  .xaxis { display: flex; justify-content: space-between; font-size: .75rem;
+           color: var(--text-muted); padding: 4px 12px 0 54px; }
+  #panels { position: relative; }
+  .chart-tip {
+    position: absolute; pointer-events: none; z-index: 6;
+    background: var(--text-primary); color: var(--page); padding: 9px 12px;
+    border-radius: 8px; font-size: .78rem; line-height: 1.6; width: max-content;
+    max-width: min(260px, 70vw); box-shadow: 0 2px 12px rgba(0,0,0,.18);
+  }
+  .chart-tip b { font-variant-numeric: tabular-nums; }
+  .chart-tip .hit { color: #ff9c9c; font-weight: 650; }
+  .panel .cross { stroke: var(--text-muted); stroke-width: 1;
+                  stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .panel .band { fill: #22364f; }
+  }
+
+  footer { padding: 36px 0 48px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: .86rem; }
+  footer a { color: var(--text-secondary); }
+  ul { padding-left: 20px; } li { margin-bottom: 8px; }
+
+  @media (max-width: 620px) {
+    .bar-row { grid-template-columns: 1fr; gap: 4px; }
+    .bar-label { text-align: left; }
+    .axis { margin-left: 0; }
+    .tip { max-width: 78vw; }
+    .dumb-row { grid-template-columns: 1fr; gap: 5px; }
+    .dumb-name { text-align: left; font-weight: 650; color: var(--text-primary); }
+    .dumb-val { text-align: left; }
+    .dumb-axis { margin: 8px 0 0; }
+    .dumb { gap: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#explore">Skip to the interactive detector</a>
+
+<header>
+  <svg class="stars" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 800 400">
+    <g fill="#ffffff">
+      <circle cx="60" cy="40" r="1.1" opacity=".7"/><circle cx="140" cy="90" r="0.8" opacity=".5"/>
+      <circle cx="230" cy="30" r="1.3" opacity=".8"/><circle cx="310" cy="120" r="0.7" opacity=".45"/>
+      <circle cx="400" cy="60" r="1" opacity=".65"/><circle cx="480" cy="150" r="1.2" opacity=".55"/>
+      <circle cx="560" cy="45" r="0.9" opacity=".6"/><circle cx="650" cy="110" r="1.1" opacity=".5"/>
+      <circle cx="720" cy="55" r="0.8" opacity=".7"/><circle cx="770" cy="170" r="1" opacity=".4"/>
+      <circle cx="100" cy="200" r="0.9" opacity=".5"/><circle cx="270" cy="230" r="1.1" opacity=".45"/>
+      <circle cx="430" cy="270" r="0.8" opacity=".4"/><circle cx="600" cy="240" r="1" opacity=".5"/>
+      <circle cx="700" cy="300" r="0.9" opacity=".38"/><circle cx="180" cy="330" r="1" opacity=".35"/>
+      <circle cx="520" cy="350" r="0.85" opacity=".3"/><circle cx="360" cy="180" r="1.15" opacity=".55"/>
+    </g>
+  </svg>
+  <div class="wrap wide">
+    <div class="hero-grid">
+      <div>
+        <div class="kicker">Space weather &middot; Anomaly detection &middot; <span class="nowrap">Python, scikit-learn,</span> GitHub Actions</div>
+        <h1>The best-scoring detector <br class="wide-only">was the worst one.</h1>
+        <p class="lede">
+          I built a solar-storm detector on 3,696 hours of NASA and NOAA telemetry, and
+          an evaluation framework that caught the highest-recall model flagging a third
+          of every month.
+        </p>
+        <div class="chips">
+          <span class="chip hot"><i class="dot"></i>Highest recall (0.661) &rarr; worst precision (0.136)</span>
+          <span class="chip"><i class="dot"></i>108 tests &middot; CI on 3 Python versions</span>
+          <span class="chip ok"><i class="dot"></i>Scores live NOAA data on a schedule</span>
+        </div>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#explore">Try the detector</a>
+          <a class="btn btn-ghost" href="https://github.com/chrishoangle/space-weather-anomaly-detection">Code</a>
+        </div>
+      </div>
+      <figure class="hero-fig">
+        <div class="hero-ribbons" id="hero-ribbons"></div>
+        <figcaption>
+          Every red line is an alert. Over this month the top detector fired 85 times and
+          the bottom one fired 207. Only one storm is in the catalogue.
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</header>
+
+<section class="stakes">
+  <div class="wrap wide">
+    <div class="stakes-grid">
+      <div class="stake">
+        <div class="big" style="color:var(--critical)">&lt;1 min</div>
+        <p>A geomagnetic storm collapsed the Hydro-Qu&eacute;bec grid on 13 March 1989 and blacked out the province for nine hours.</p>
+      </div>
+      <div class="stake">
+        <div class="big">$500M</div>
+        <p>GPS auto-steer drifted by up to 230 feet during peak planting in May 2024, at an estimated cost to US farmers.</p>
+      </div>
+      <div class="stake">
+        <div class="big">6&times;</div>
+        <p>Air density at 400 km rose sixfold in the same storm. One satellite's decay went from 38 to 180 metres per day.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="summary">
+  <div class="wrap">
+    <div class="eyebrow">In three lines</div>
+    <ul class="summary">
+      <li><b>Problem.</b> Storms occupy about 5% of hours, so accuracy and recall both reward the wrong behaviour.</li>
+      <li><b>Built.</b> Two detectors behind one interface, scored on event-wise and point-wise metrics plus a quiet-period false-alarm rate.</li>
+      <li><b>Found.</b> A 3&sigma; baseline beat Isolation Forest. Matching the alert budget then removed two thirds of that margin.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="example">
+  <div class="wrap">
+    <div class="eyebrow">Worked example</div>
+    <h2>What one storm looks like</h2>
+    <p>
+      October 2003 is a 744-hour window whose catalogued storm peaked at Kp 9 on 29 October.
+    </p>
+    <div class="tiles">
+      <div class="tile"><div class="value">54%</div><div class="label">Disturbed hours</div><div class="note">Kp 3 or higher</div></div>
+      <div class="tile"><div class="value">0.271</div><div class="label">SPC 3 sigma precision</div><div class="note">85 hours flagged</div></div>
+      <div class="tile"><div class="value">0.039</div><div class="label">Isolation Forest precision</div><div class="note">207 hours flagged</div></div>
+    </div>
+    <p class="small">Precision is the share of flagged hours within 24 hours of the peak.</p>
+    <a id="open-example" href="#explore">Open October 2003 in the explorer</a>
+  </div>
+</section>
+
+<section id="explore">
+  <div class="wrap wide">
+    <div class="eyebrow">Interactive</div>
+    <h2>Run the evaluation yourself</h2>
+    <p>
+      Pick a storm and a detector, then move the thresholds: everything recomputes in your
+      browser, the shaded band is the real storm window, and each red mark is an hour the
+      detector flagged.
+    </p>
+
+    <div class="controls" role="group" aria-label="Detector configuration">
+      <label class="ctl">
+        <span>Storm</span>
+        <select id="c-storm"></select>
+      </label>
+      <label class="ctl">
+        <span>Detector</span>
+        <select id="c-det">
+          <option value="spc_cal">SPC 3 sigma, calendar quiet half</option>
+          <option value="spc_kp">SPC 3 sigma, Kp&lt;3 quiet rows</option>
+          <option value="if_all">Isolation Forest, all data</option>
+          <option value="if_quiet">Isolation Forest, Kp&lt;3 rows</option>
+        </select>
+      </label>
+      <div class="ctl">
+        <span id="mode-label">Threshold</span>
+        <div class="seg" role="radiogroup" aria-labelledby="mode-label">
+          <input type="radio" name="mode" id="mode-default" value="default">
+          <label for="mode-default">Each detector's default</label>
+          <input type="radio" name="mode" id="mode-budget" value="budget" checked>
+          <label for="mode-budget">Matched alert budget</label>
+        </div>
+        <span class="seg-note">Matched forces every detector to flag the same number of hours, which is the only fair comparison.</span>
+      </div>
+      <label class="ctl" id="ctl-sigma" hidden>
+        <span>Sigma threshold <b id="v-sigma">3.0</b></span>
+        <input id="c-sigma" type="range" min="1.5" max="6" step="0.1" value="3">
+      </label>
+      <label class="ctl" id="ctl-budget">
+        <span>Alert budget <b id="v-budget">120</b> hours</span>
+        <input id="c-budget" type="range" min="20" max="400" step="10" value="120">
+      </label>
+      <label class="ctl">
+        <span>Hit tolerance <b id="v-tol">24</b> h</span>
+        <input id="c-tol" type="range" min="6" max="48" step="6" value="24">
+      </label>
+    </div>
+    <p class="small" id="sigma-note" hidden>
+      Isolation Forest sets its own threshold from the contamination parameter,
+      so the sigma slider does not apply to it.
+    </p>
+
+    <div class="tiles metrics">
+      <div class="tile"><div class="value" id="m-flag">.</div><div class="label">Hours flagged</div><div class="note" id="m-flagsub">.</div></div>
+      <div class="tile"><div class="value" id="m-prec">.</div><div class="label">Precision</div><div class="note">Flagged hours inside the storm window</div></div>
+      <div class="tile"><div class="value" id="m-rec">.</div><div class="label">Point-wise recall</div><div class="note">Storm hours the detector caught</div></div>
+      <div class="tile"><div class="value" id="m-far">.</div><div class="label">Quiet false-alarm rate</div><div class="note" id="m-farsub">Share of Kp&lt;3 hours flagged</div></div>
+    </div>
+
+    <div class="ex-grid">
+      <div class="chart-card">
+        <div class="chart-title">Where those hours went</div>
+        <div class="chart-sub">Every hour in the window, sorted into the four outcomes.</div>
+        <div class="cm" id="cm" role="img" aria-labelledby="cm-alt">
+          <div class="ch"></div>
+          <div class="ch">called quiet</div>
+          <div class="ch">called anomalous</div>
+          <div class="ch rh">actually quiet</div>
+          <div class="cell neutral"><i class="fill"></i><div class="n" id="cm-tn">.</div><div class="k">correct pass</div></div>
+          <div class="cell bad"><i class="fill"></i><div class="n" id="cm-fp">.</div><div class="k">false alarm</div></div>
+          <div class="ch rh">actually storm</div>
+          <div class="cell bad"><i class="fill"></i><div class="n" id="cm-fn">.</div><div class="k">missed hour</div></div>
+          <div class="cell good"><i class="fill"></i><div class="n" id="cm-tp">.</div><div class="k">caught</div></div>
+        </div>
+        <p class="cm-note" id="cm-alt">.</p>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-title">Precision against recall, every threshold</div>
+        <div class="chart-sub">Each curve sweeps one detector's alert budget from 1 hour to the whole
+          window. The red dot is where your current settings sit.</div>
+        <div class="legend">
+          <span><i class="swatch solid-dot" id="prc-key"></i> <span id="prc-name">selected detector</span></span>
+          <span><i class="swatch" style="background:var(--baseline)"></i> the other three</span>
+          <span><i class="swatch" style="background:var(--critical);border-radius:50%"></i> current setting</span>
+        </div>
+        <div id="prc-host"></div>
+      </div>
+    </div>
+
+    <div class="chart-card" style="margin-top:14px">
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--series-1)"></i> measured value</span>
+        <span><i class="swatch" style="background:var(--critical)"></i> detector flag</span>
+        <span><i class="swatch" style="background:#bcd4ef"></i> ground-truth storm window</span>
+      </div>
+      <div id="panels"></div>
+      <div id="tip" class="chart-tip" hidden></div>
+      <div id="budget-compare">
+        <div class="chart-title" style="margin-top:22px">All four configurations at this identical alert budget</div>
+        <div class="chart-sub">Every detector is forced to flag the same number of hours, so precision and recall can be compared directly.</div>
+        <div class="tscroll">
+        <table>
+          <thead><tr><th>Configuration</th><th>Flagged</th><th>Precision</th><th>Recall</th><th>Quiet FAR</th></tr></thead>
+          <tbody id="budget-rows"></tbody>
+        </table>
+        </div>
+      </div>
+      <details>
+        <summary>View the numbers as a table</summary>
+        <div class="tscroll">
+        <table>
+          <thead><tr><th>Quantity</th><th>Value</th></tr></thead>
+          <tbody id="m-table"></tbody>
+        </table>
+        </div>
+      </details>
+    </div>
+
+    <div class="chart-card" style="margin-top:14px">
+      <div class="chart-title">Two detectors, same window, same controls</div>
+      <div class="chart-sub">Only the flags. Shaded band is the real storm, each red line is a
+        flagged hour, and both rows obey the controls above.</div>
+      <label class="ctl" style="max-width:320px;margin-top:14px">
+        <span>Compare against</span>
+        <select id="c-cmp">
+          <option value="">Nothing, hide this</option>
+          <option value="spc_cal">SPC 3 sigma, calendar quiet half</option>
+          <option value="spc_kp">SPC 3 sigma, Kp&lt;3 quiet rows</option>
+          <option value="if_all">Isolation Forest, all data</option>
+          <option value="if_quiet" selected>Isolation Forest, Kp&lt;3 rows</option>
+        </select>
+      </label>
+      <div id="ribbons"></div>
+    </div>
+
+    <div class="chart-card" style="margin-top:14px">
+      <div class="chart-title">Alert rate, day by day</div>
+      <div class="chart-sub">Share of each day's hours that the detector flagged, under the
+        settings above. At a matched budget every row spends the same number of alerts, so
+        what differs is where they land. Switch to each detector's own default to see how
+        far apart the totals really are.</div>
+      <div class="heat" id="heat"></div>
+      <div class="heat-axis" id="heat-axis"></div>
+      <div class="heat-scale">
+        <span>0%</span><span class="ramp" id="heat-ramp"></span><span id="heat-max">100%</span>
+        <span style="margin-left:6px">of that day's hours flagged</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="result">
+  <div class="wrap">
+    <div class="eyebrow">Key result</div>
+    <h2>The simple baseline won, then won by less</h2>
+    <p>
+      Every configuration detected every storm. Event recall is 1.000 across the board, so
+      the headline metric carries no information. Detection was never the hard part;
+      restraint was. On precision and on quiet-period false alarms, the statistical
+      baseline led Isolation Forest in every window.
+    </p>
+
+    <div class="chart-card">
+      <div class="chart-title">Precision across all five storms</div>
+      <div class="chart-sub">Share of flagged hours that fell inside a real storm window (&plusmn;24 h of peak). Higher is better. 3,696 hourly samples.</div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--series-1)"></i> Statistical baseline (3&sigma;)</span>
+        <span><i class="swatch" style="background:var(--series-2)"></i> Isolation Forest</span>
+      </div>
+      <div class="bars">
+        <div class="bar-row">
+          <div class="bar-label">SPC, calendar quiet half</div>
+          <div class="track"><div class="bar" style="width:98.5%;background:var(--series-1)">
+            <span class="tip">Precision 0.394 &middot; 262 of 3,696 hours flagged<br>Quiet-time false alarms: 2.4%</span></div></div>
+          <div class="bar-value">0.394</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">SPC, Kp&lt;3 quiet rows</div>
+          <div class="track"><div class="bar" style="width:70.5%;background:var(--series-1)">
+            <span class="tip">Precision 0.282 &middot; 561 of 3,696 hours flagged<br>Quiet-time false alarms: 4.3%</span></div></div>
+          <div class="bar-value">0.282</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Isolation Forest, all data</div>
+          <div class="track"><div class="bar" style="width:63.5%;background:var(--series-2)">
+            <span class="tip">Precision 0.254 &middot; 471 of 3,696 hours flagged<br>Quiet-time false alarms: 6.1%</span></div></div>
+          <div class="bar-value">0.254</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Isolation Forest, Kp&lt;3 rows</div>
+          <div class="track"><div class="bar" style="width:34%;background:var(--series-2)">
+            <span class="tip">Precision 0.136 &middot; 1,172 of 3,696 hours flagged<br>Quiet-time false alarms: 15.6%</span></div></div>
+          <div class="bar-value">0.136</div>
+        </div>
+      </div>
+      <div class="axis"><span>0.0</span><span>0.2</span><span>0.4</span></div>
+
+      <details>
+        <summary>View as table</summary>
+        <div class="tscroll">
+        <table>
+          <thead><tr><th>Configuration</th><th>Precision</th><th>Point-wise recall</th><th>Quiet false-alarm rate</th><th>Hours flagged</th></tr></thead>
+          <tbody>
+            <tr><td>SPC, calendar quiet half</td><td>0.394</td><td>0.392</td><td>2.4%</td><td>262</td></tr>
+            <tr><td>SPC, Kp&lt;3 quiet rows</td><td>0.282</td><td>0.616</td><td>4.3%</td><td>561</td></tr>
+            <tr><td>Isolation Forest, all data</td><td>0.254</td><td>0.494</td><td>6.1%</td><td>471</td></tr>
+            <tr><td>Isolation Forest, Kp&lt;3 rows</td><td>0.136</td><td>0.661</td><td>15.6%</td><td>1172</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </details>
+    </div>
+
+    <h3 style="margin-top:38px">Then I checked whether the comparison was fair</h3>
+    <p>
+      It was not, entirely. A detector that flags fewer hours shows higher precision almost
+      by construction, and Isolation Forest fires roughly twice as often as the baseline at
+      3&sigma;. So I re-ran it with the baseline's threshold tuned per window to flag
+      exactly as many hours.
+    </p>
+
+    <div class="chart-card">
+      <div class="chart-title">What the baseline's precision does when the budget is matched</div>
+      <div class="chart-sub">One row per storm. The hollow dot is the baseline at its 3&sigma; default, the solid dot is the same baseline forced to flag as many hours as Isolation Forest, and the orange tick is Isolation Forest itself.</div>
+      <div class="legend">
+        <span><i class="swatch ring"></i> Baseline at 3&sigma; default</span>
+        <span><i class="swatch solid-dot"></i> Baseline at matched budget</span>
+        <span><i class="swatch tick"></i> Isolation Forest</span>
+      </div>
+      <div class="dumb" role="img" aria-label="Dumbbell chart of baseline precision per storm, at default threshold then at matched alert budget. Bastille Day 0.371 falls to 0.315 against Isolation Forest 0.292. Halloween Storms 0.271 rises to 0.296 against 0.113. St Patrick's Day 0.390 falls to 0.315 against 0.225. September 2017 0.389 falls to 0.300 against 0.356. Gannon Storm 0.552 falls to 0.283, an exact tie with Isolation Forest at 0.283.">
+        <div class="dumb-row">
+          <div class="dumb-name">Bastille Day</div>
+          <div class="dumb-track">
+            <i class="gl" style="left:33.33%"></i><i class="gl" style="left:66.67%"></i><i class="gl" style="left:100%"></i>
+            <i class="dumb-link" style="left:52.50%;width:9.33%"></i>
+            <i class="dumb-if" style="left:48.67%"></i>
+            <i class="dumb-pt def" style="left:61.83%"></i>
+            <i class="dumb-pt mat" style="left:52.50%"></i>
+          </div>
+          <div class="dumb-val">0.371 &rarr; <b>0.315</b></div>
+        </div>
+        <div class="dumb-row">
+          <div class="dumb-name">Halloween Storms</div>
+          <div class="dumb-track">
+            <i class="gl" style="left:33.33%"></i><i class="gl" style="left:66.67%"></i><i class="gl" style="left:100%"></i>
+            <i class="dumb-link" style="left:45.17%;width:4.17%"></i>
+            <i class="dumb-if" style="left:18.83%"></i>
+            <i class="dumb-pt def" style="left:45.17%"></i>
+            <i class="dumb-pt mat" style="left:49.33%"></i>
+          </div>
+          <div class="dumb-val">0.271 &rarr; <b>0.296</b></div>
+        </div>
+        <div class="dumb-row">
+          <div class="dumb-name">St. Patrick's Day</div>
+          <div class="dumb-track">
+            <i class="gl" style="left:33.33%"></i><i class="gl" style="left:66.67%"></i><i class="gl" style="left:100%"></i>
+            <i class="dumb-link" style="left:52.50%;width:12.50%"></i>
+            <i class="dumb-if" style="left:37.50%"></i>
+            <i class="dumb-pt def" style="left:65.00%"></i>
+            <i class="dumb-pt mat" style="left:52.50%"></i>
+          </div>
+          <div class="dumb-val">0.390 &rarr; <b>0.315</b></div>
+        </div>
+        <div class="dumb-row">
+          <div class="dumb-name">September 2017</div>
+          <div class="dumb-track">
+            <i class="gl" style="left:33.33%"></i><i class="gl" style="left:66.67%"></i><i class="gl" style="left:100%"></i>
+            <i class="dumb-link" style="left:50.00%;width:14.83%"></i>
+            <i class="dumb-if" style="left:59.33%"></i>
+            <i class="dumb-pt def" style="left:64.83%"></i>
+            <i class="dumb-pt mat" style="left:50.00%"></i>
+          </div>
+          <div class="dumb-val">0.389 &rarr; <b>0.300</b></div>
+        </div>
+        <div class="dumb-row">
+          <div class="dumb-name">Gannon Storm</div>
+          <div class="dumb-track">
+            <i class="gl" style="left:33.33%"></i><i class="gl" style="left:66.67%"></i><i class="gl" style="left:100%"></i>
+            <i class="dumb-link" style="left:47.17%;width:44.83%"></i>
+            <i class="dumb-if" style="left:47.17%"></i>
+            <i class="dumb-pt def" style="left:92.00%"></i>
+            <i class="dumb-pt mat" style="left:47.17%"></i>
+          </div>
+          <div class="dumb-val">0.552 &rarr; <b>0.283</b></div>
+        </div>
+      </div>
+      <div class="dumb-axis" aria-hidden="true"><span style="left:0">0.0</span><span style="left:33.33%">0.2</span><span style="left:66.67%">0.4</span><span style="left:100%">0.6</span></div>
+
+      <div class="takeaway">
+        <b>The baseline still leads, by about a third of the original margin. Not
+        significant at n = 5.</b> Mean precision goes from 0.394 to 0.302 against Isolation
+        Forest at 0.254: a gap of 0.141 at p = 0.013 becomes a gap of 0.048 at p = 0.306.
+      </div>
+
+      <details>
+        <summary>View as table</summary>
+        <div class="tscroll">
+        <table>
+          <thead><tr><th></th><th>Mean precision gap</th><th>Paired t-test</th><th>Windows won</th></tr></thead>
+          <tbody>
+            <tr><td>At default settings</td><td>+0.141</td><td>p = 0.013</td><td>5 of 5</td></tr>
+            <tr><td><strong>At matched flag rate</strong></td><td><strong>+0.048</strong></td><td><strong>p = 0.306</strong></td><td><strong>3 of 5</strong></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="tscroll">
+        <table>
+          <thead><tr><th>Window</th><th>n flagged</th><th>IF precision</th><th>SPC precision</th><th>sigma used</th><th>Leader</th></tr></thead>
+          <tbody>
+            <tr><td>Bastille Day</td><td>89</td><td>0.292</td><td>0.315</td><td>1.69</td><td>SPC</td></tr>
+            <tr><td>Halloween Storms</td><td>71</td><td>0.113</td><td>0.296</td><td>3.57</td><td>SPC</td></tr>
+            <tr><td>St. Patrick's Day</td><td>130</td><td>0.225</td><td>0.315</td><td>2.44</td><td>SPC</td></tr>
+            <tr><td>September 2017</td><td>90</td><td>0.356</td><td>0.300</td><td>2.21</td><td>IF</td></tr>
+            <tr><td>Gannon Storm</td><td>92</td><td>0.283</td><td>0.283</td><td>1.37</td><td>tie</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </details>
+    </div>
+
+    <p class="small" style="margin-top:20px">
+      About two thirds of the advantage I first reported is an operating-point artifact.
+      What remains points the same direction but is no longer statistically
+      distinguishable from zero across five windows. Removing the second source of
+      leakage, under a leave-one-storm-out protocol, leaves the direction unchanged. Both
+      re-tests are in the appendix.
+    </p>
+  </div>
+</section>
+
+<section id="built">
+  <div class="wrap wide">
+    <div class="eyebrow">How it is built</div>
+    <h2>One interface, two detectors, one evaluation path</h2>
+    <p style="max-width:68ch">
+      The shared detector interface is what makes the comparison a comparison: one
+      evaluation path consumes either detector without special-casing, so neither one gets
+      a metric the other does not.
+    </p>
+
+    <div class="flow">
+      <div class="node">
+        <div class="nt">Data</div>
+        <div class="nd">NASA OMNI2 hourly telemetry and live NOAA SWPC. Fill values mapped to NaN on load.</div>
+      </div>
+      <div class="node">
+        <div class="nt">Cache</div>
+        <div class="nd">Cache keys are a deterministic function of the storm catalog, so every result reproduces offline.</div>
+      </div>
+      <div class="node split">
+        <div class="nt">Two detectors</div>
+        <div class="nd">3&sigma; statistical process control and Isolation Forest, behind one shared interface.</div>
+      </div>
+      <div class="node">
+        <div class="nt">Evaluation</div>
+        <div class="nd">Event-wise, point-wise, and a quiet-period false-alarm rate measured only on Kp&lt;3 hours.</div>
+      </div>
+      <div class="node">
+        <div class="nt">Live monitor</div>
+        <div class="nd">Scheduled job scores fresh NOAA data and publishes a known or unknown state, never a false all-clear.</div>
+      </div>
+    </div>
+
+    <div class="status-card unknown" id="status-card">
+      <i class="status-led" aria-hidden="true"></i>
+      <div>
+        <div class="status-head" id="status-head">Checking the live monitor...</div>
+        <div class="status-sub" id="status-sub">Reading the status the scheduled job last published.</div>
+      </div>
+    </div>
+
+    <div class="badges">
+      <span class="badge"><i class="dot"></i>113 tests passing</span>
+      <span class="badge"><i class="dot"></i>CI on Python 3.11, 3.12, 3.13</span>
+      <span class="badge"><i class="dot"></i>Reproducible offline</span>
+      <span class="badge"><i class="dot"></i>180 of 180 browser-vs-Python checks agree</span>
+      <span class="badge"><i class="dot"></i>Lint clean (ruff)</span>
+    </div>
+  </div>
+</section>
+
+<section id="lessons">
+  <div class="wrap">
+    <div class="eyebrow">Lessons learned</div>
+    <h2>Four things that transfer to any rare-event problem</h2>
+
+    <div class="lessons">
+      <div class="lesson">
+        <h3>Recall needs a false-alarm partner</h3>
+        <p>
+          Isolation Forest fitted on quiet data posted the highest recall of anything
+          tested, 0.661, by flagging 1,172 of 3,696 hours. Its precision, 0.136, and its
+          quiet-period false-alarm rate, 15.6%, are both the worst in the set. Accuracy is
+          no safer: with 5% of hours inside a storm, flagging nothing scores 95%.
+        </p>
+      </div>
+      <div class="lesson">
+        <h3>An operating point is a decision</h3>
+        <p>
+          Two detectors compared at whatever threshold their libraries happen to pick are
+          not being compared. Either match the alert budget or compare full
+          precision-recall curves. I did neither at first, and two thirds of my headline
+          result was the cost.
+        </p>
+      </div>
+      <div class="lesson">
+        <h3>Sample size is not row count</h3>
+        <p>
+          This is 3,696 hourly rows, but solar wind is strongly autocorrelated. Measured
+          decorrelation times run from 38 to 119 hours, which puts the effective number of
+          independent observations near 51. Any confidence interval built on the row count
+          is too narrow by roughly a factor of eight.
+        </p>
+      </div>
+      <div class="lesson">
+        <h3>A monitor must be able to say "unknown"</h3>
+        <p>
+          The scheduled job distinguishes <em>no storm</em> from <em>no data</em>. A stale
+          or unreachable feed publishes an explicit unknown state, and the job exits
+          non-zero only for defects in my own code, never for NOAA having a bad morning. A
+          monitor that reports all-clear because its fetch broke is worse than no monitor.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="appendix">
+  <div class="wrap">
+    <div class="eyebrow">Technical appendix</div>
+    <h2>The long version</h2>
+    <p class="small">Everything below is collapsed. Open what you want to check.</p>
+
+    <details class="apx">
+      <summary>What space weather is, in one paragraph</summary>
+      <div class="apx-body">
+        <p>
+          The Sun continuously emits a stream of charged particles called the solar wind,
+          normally passing Earth at around 400 km/s. Occasionally it throws out a coronal
+          mass ejection: a billion tonnes of magnetised plasma at up to 3,000 km/s. When one
+          arrives it compresses and shakes Earth's magnetic field, inducing currents in power
+          lines and pipelines and inflating the upper atmosphere against satellites. The
+          disturbance is measured by the <strong>Kp index</strong>, a 0 to 9 scale updated
+          every three hours. Kp below 3 is a quiet day. Kp 5 and above is an official
+          geomagnetic storm.
+        </p>
+        <p>
+          My detector works on hourly solar wind measurements taken upstream of Earth:
+          speed, density, temperature and magnetic field strength. Ground truth is a
+          catalogue of the five largest storms since 2000, 3,696 hourly samples in total.
+        </p>
+        <figure>
+          <svg class="diagram" viewBox="0 0 720 190" role="img" aria-label="Diagram: the Sun emits a coronal mass ejection, which travels through the solar wind, compresses Earth's magnetosphere, and raises the Kp index, causing impacts on the ground.">
+            <defs>
+              <linearGradient id="sunG" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#eda100"/><stop offset="100%" stop-color="#eb6834"/>
+              </linearGradient>
+              <marker id="arw" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <path d="M0,0 L7,3.5 L0,7 z" fill="#898781"/>
+              </marker>
+            </defs>
+            <circle cx="62" cy="95" r="34" fill="url(#sunG)"/>
+            <text x="62" y="156" text-anchor="middle" font-size="12" font-weight="650" fill="currentColor">Sun</text>
+            <text x="62" y="172" text-anchor="middle" font-size="10.5" fill="#898781">CME launches</text>
+            <g stroke="#eb6834" stroke-width="2" fill="none" opacity=".75">
+              <path d="M104,74 q60,-10 120,4"/><path d="M104,95 q60,0 120,0"/><path d="M104,116 q60,10 120,-4"/>
+            </g>
+            <text x="164" y="45" text-anchor="middle" font-size="12" font-weight="650" fill="currentColor">Solar wind</text>
+            <text x="164" y="61" text-anchor="middle" font-size="10.5" fill="#898781">1-3 days travel</text>
+            <path d="M300,30 q46,65 0,130" stroke="#2a78d6" stroke-width="2.5" fill="none"/>
+            <path d="M316,45 q34,50 0,100" stroke="#2a78d6" stroke-width="1.5" fill="none" opacity=".5"/>
+            <circle cx="356" cy="95" r="19" fill="#2a78d6"/>
+            <path d="M356,76 a19,19 0 0 1 0,38" fill="#1c5cab" opacity=".45"/>
+            <text x="345" y="156" text-anchor="middle" font-size="12" font-weight="650" fill="currentColor">Magnetosphere</text>
+            <text x="345" y="172" text-anchor="middle" font-size="10.5" fill="#898781">compressed, shaken</text>
+            <line x1="392" y1="95" x2="446" y2="95" stroke="#898781" stroke-width="1.5" marker-end="url(#arw)"/>
+            <rect x="456" y="72" width="92" height="46" rx="8" fill="none" stroke="var(--baseline)" stroke-width="1.5"/>
+            <text x="502" y="93" text-anchor="middle" font-size="12" font-weight="650" fill="currentColor">Kp index</text>
+            <text x="502" y="109" text-anchor="middle" font-size="10.5" fill="#898781">rises 0 to 9</text>
+            <line x1="556" y1="95" x2="606" y2="95" stroke="#898781" stroke-width="1.5" marker-end="url(#arw)"/>
+            <text x="668" y="72" text-anchor="middle" font-size="11" fill="currentColor">Power grids</text>
+            <text x="668" y="99" text-anchor="middle" font-size="11" fill="currentColor">GPS drift</text>
+            <text x="668" y="126" text-anchor="middle" font-size="11" fill="currentColor">Satellite drag</text>
+          </svg>
+          <figcaption>
+            The chain this project works on. My detector sits at the solar-wind stage,
+            watching speed, density, temperature and magnetic-field strength measured
+            upstream of Earth, looking for the signature of an incoming disturbance.
+          </figcaption>
+        </figure>
+      </div>
+    </details>
+
+    <details class="apx">
+      <summary>Leave-one-storm-out validation</summary>
+      <div class="apx-body">
+        <p>
+          The headline figures are in-sample: the quiet baseline is fitted inside the same
+          window it is then scored on. To remove that leakage, the quiet reference is
+          estimated by pooling Kp&lt;3 rows from the four windows a detector is
+          <em>not</em> being scored on, then applied to the held-out fifth. No row
+          contributes to both the baseline and its own evaluation.
+        </p>
+        <div class="tscroll">
+        <table>
+          <thead><tr><th>Configuration</th><th>Threshold</th><th>Precision</th><th>Recall</th><th>Quiet FAR</th><th>Flagged</th></tr></thead>
+          <tbody>
+            <tr><td>SPC in-sample</td><td>default 3 sigma</td><td>0.282</td><td>0.616</td><td>0.043</td><td>561</td></tr>
+            <tr><td>SPC in-sample</td><td>matched budget</td><td>0.301</td><td>0.571</td><td>0.039</td><td>471</td></tr>
+            <tr><td>SPC held-out</td><td>default 3 sigma</td><td>0.264</td><td>0.629</td><td>0.065</td><td>613</td></tr>
+            <tr><td><strong>SPC held-out</strong></td><td><strong>matched budget</strong></td><td><strong>0.327</strong></td><td><strong>0.620</strong></td><td><strong>0.044</strong></td><td><strong>472</strong></td></tr>
+            <tr><td>Isolation Forest</td><td>contamination auto</td><td>0.254</td><td>0.494</td><td>0.061</td><td>471</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p style="margin-top:16px">
+          Held-out evaluation does not cost accuracy here. It slightly improves it: at a
+          matched budget the held-out baseline reaches precision 0.327 against 0.301
+          in-sample, a difference of +0.026 (paired t p = 0.135). Pooling quiet rows across
+          four windows appears to yield a more stable estimate of the quiet mean and
+          standard deviation than fitting on a single month. That partially contradicts the
+          rationale for per-window fitting I gave myself, which was reasoning rather than
+          measurement.
+        </p>
+        <p>
+          With both leakage and the operating point controlled, the baseline still leads.
+          Against Isolation Forest at an identical alert budget it leads on precision
+          (+0.073, p = 0.162), on recall (+0.127, p = 0.108) and on quiet-time false-alarm
+          rate (-0.017, p = 0.237), winning four of five windows on each. The Gannon window
+          is an exact tie on every metric. None of the three differences reaches
+          significance at five windows.
+        </p>
+        <p>Detailed results are provided in <code>reports/heldout_validation.csv</code>.</p>
+      </div>
+    </details>
+
+    <details class="apx">
+      <summary>October 2003, and a hypothesis that failed</summary>
+      <div class="apx-body">
+        <p>
+          October 2003 is the hardest window for every detector, and the failure is uneven.
+          The baseline degrades to F1 0.343 while Isolation Forest collapses to 0.062. That
+          month had elevated geomagnetic activity in 54% of its hours.
+        </p>
+        <p>
+          The natural explanation is base-rate shift. An unsupervised detector infers what
+          is normal from the data it is given, so a month that is mostly disturbed teaches
+          it that disturbance is normal, while a baseline anchored to an external quiet
+          reference survives.
+        </p>
+        <p>
+          I tested it across all five windows and the data does not support it. The
+          correlation between a window's disturbed fraction and the performance gap is
+          Spearman r = -0.10, p = 0.87. Three windows at nearly identical base rates show
+          gaps of -0.150, +0.067 and +0.131, so the scatter at matched base rate is as
+          large as the effect being explained.
+        </p>
+        <p>
+          The mechanism stays plausible and is consistent with how isolation works. It is
+          not something five windows can establish, and I am not going to claim it is.
+        </p>
+        <figure>
+          <img class="figure" src="comparison_st_patricks_day.png" width="1668" height="1405"
+               alt="March 2015. Five stacked panels showing solar wind speed, the Kp index, and four detectors' flags. All detectors perform better than in October 2003 and the flags cluster around the shaded storm window.">
+          <figcaption>
+            March 2015 for contrast: a quieter month, where every detector does better and
+            the baseline's flags sit tightly around the storm.
+          </figcaption>
+        </figure>
+      </div>
+    </details>
+
+    <details class="apx">
+      <summary>Known limitations, all five</summary>
+      <div class="apx-body">
+        <p>
+          This is a demonstration of method, not an operational forecasting tool. NOAA SWPC
+          does the real job with physics-based models, dedicated spacecraft, and human
+          forecasters. A precision of 0.394 means most alerts are still wrong, so nobody
+          should run infrastructure on it.
+        </p>
+        <ul>
+          <li><strong>Five events is a small validation set</strong>, and the hours inside each window are not independent. Measured decorrelation times of 38 to 119 hours put the effective sample size near 51 observations rather than 3,696.</li>
+          <li><strong>The headline figures are in-sample</strong>, with two of four configurations scored for false alarms on rows they were fitted to. A leave-one-storm-out run removes that leakage and leaves the direction unchanged.</li>
+          <li><strong>The feature set omits Bz.</strong> Southward interplanetary magnetic field is the controlling parameter for solar wind coupling, and every result here uses scalar field strength instead. Some of what is counted as a false alarm may be a real solar wind structure that never coupled. The loader now requests Bz, but the cached windows predate that change.</li>
+          <li><strong>The ground truth under-labels reality.</strong> The catalogue lists one storm per month-long window, but October 2003 had storm-level Kp in 17% of its hours. Precision figures are lower bounds.</li>
+          <li><strong>No lead-time results yet.</strong> Storm onset times are not yet in the catalogue, so I can measure detection but not how much warning it would give.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="apx">
+      <summary>Reproducibility, caching and verification</summary>
+      <div class="apx-body">
+        <p>
+          The OMNI2 source data is committed, cache keys are a deterministic function of the
+          storm catalog, and every result reproduces offline on any machine. The suite is
+          108 tests, with continuous integration across Python 3.11, 3.12 and 3.13 and a
+          ruff lint gate.
+        </p>
+        <p>
+          Accuracy appears nowhere in this project, on purpose. With roughly 5% of hours
+          inside a storm, a model that flags nothing at all is 95% accurate. On rare-event
+          problems accuracy does not merely mislead, it actively rewards doing nothing.
+        </p>
+        <p>
+          The interactive explorer above runs with no server. Detector outputs are
+          precomputed by <code>scripts/export_web_data.py</code> and thresholded in the
+          browser, and the browser arithmetic was verified against the Python reference in
+          <code>src/evaluation.py</code> across all 180 storm, detector and threshold
+          combinations. Z-scores are serialised to six decimals rather than two, because the
+          browser reproduces Python's strict <code>abs(z) &gt; sigma</code> test and
+          two-decimal rounding shifted flag counts by up to three hours per window.
+        </p>
+      </div>
+    </details>
+
+    <div class="cta-row" style="margin-top:28px">
+      <a class="btn btn-primary" style="background:var(--series-1);color:#fff" href="https://github.com/chrishoangle/space-weather-anomaly-detection/blob/main/RESULTS.md">Read the full results</a>
+      <a class="btn btn-ghost" style="border-color:var(--border);color:var(--text-primary)" href="https://github.com/chrishoangle/space-weather-anomaly-detection">Browse the code</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>
+      Built by Christopher Le. Python, scikit-learn, pandas, Streamlit, GitHub Actions.
+      Data from <a href="https://omniweb.gsfc.nasa.gov/">NASA OMNIWeb</a> and
+      <a href="https://www.swpc.noaa.gov/">NOAA SWPC</a>, both public domain.
+    </p>
+    <p class="small">
+      Impact figures above:
+      <a href="https://www.hydroquebec.com/learning/notions-de-base/tempete-mars-1989.html">Hydro-Qu&eacute;bec</a> &middot;
+      <a href="https://www.space.com/astronomy/sun/may-2024-solar-storm-cost-usd500-million-in-damages-to-farmers-new-study-reveals">Boston University study, <em>JGR Space Physics</em> (2025)</a> &middot;
+      <a href="https://arxiv.org/html/2406.08617v2">Parker &amp; Linares, satellite drag analysis (2024)</a>
+    </p>
+    <p class="small">
+      Not a space-weather forecast. For real alerts use
+      <a href="https://www.swpc.noaa.gov/">NOAA SWPC</a>.
+    </p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // Everything here mirrors src/evaluation.py. Where a comparison operator
+  // matters it matches the Python exactly: the hit window is closed on both
+  // ends (>= and <=), and a z-score must strictly exceed sigma to flag.
+  var HOUR = 3600;
+  var SPC = { spc_cal: 1, spc_kp: 1 };
+  var data = null, storm = null;
+  var el = function (id) { return document.getElementById(id); };
+
+  // Panel titles and tooltip units. The export uses the column names from
+  // CLAUDE.md, which are not words a reader of this page knows.
+  var LABELS = {
+    speed: "Solar wind speed (km/s)",
+    density: "Proton density (p/cm³)",
+    temperature: "Proton temperature (K)",
+    imf_magnitude: "Magnetic field (nT)",
+    Kp: "Kp index"
+  };
+  var UNITS = {
+    speed: " km/s", density: " p/cm³", temperature: " K",
+    imf_magnitude: " nT", Kp: ""
+  };
+  var SHORT = {
+    speed: "Speed", density: "Density", temperature: "Temperature",
+    imf_magnitude: "Magnetic field", Kp: "Kp"
+  };
+  var label = function (f) { return LABELS[f] || f; };
+
+  function mode() {
+    var picked = document.querySelector('input[name="mode"]:checked');
+    return picked ? picked.value : "budget";
+  }
+
+  // A detector is a score plus a threshold. Keeping the score separate from the
+  // decision is what lets the page force every detector to the same alert
+  // budget, which is the comparison RESULTS.md section 4.6 is about.
+  function scoreOf(rec, det) {
+    if (!SPC[det]) return rec[det + "_score"] || null;
+    var z = rec[det], n = rec.t.length, out = new Array(n).fill(null);
+    rec.features.forEach(function (f) {
+      var col = z[f]; if (!col) return;
+      for (var i = 0; i < n; i++) {
+        if (col[i] === null) continue;
+        var a = Math.abs(col[i]);
+        if (out[i] === null || a > out[i]) out[i] = a;
+      }
+    });
+    return out;
+  }
+
+  // Select exactly `budget` rows by rank. A plain threshold cannot do this:
+  // z-scores are serialised to six decimals, so ties at the cut point let one
+  // configuration flag 121 hours while another flags 120, and a "matched"
+  // budget that is not actually matched defeats the whole comparison.
+  function topByScore(score, budget) {
+    var idx = [];
+    for (var i = 0; i < score.length; i++) if (score[i] !== null) idx.push(i);
+    idx.sort(function (a, b) { return score[b] - score[a] || a - b; });
+    var pick = new Array(score.length).fill(false);
+    var n = Math.min(budget, idx.length);
+    for (var k = 0; k < n; k++) pick[idx[k]] = true;
+    return pick;
+  }
+
+  function flags(rec, det, sigma, md, budget) {
+    var score = scoreOf(rec, det);
+    if (!score) return (rec[det] || []).slice();
+    if (md === "budget") return topByScore(score, budget);
+    if (!SPC[det]) return rec[det].slice();   // forest keeps its own default
+    return score.map(function (v) { return v !== null && v > sigma; });
+  }
+
+  function truthMask(rec, tolHours) {
+    var w = tolHours * HOUR;
+    return rec.t.map(function (t) { return Math.abs(t - rec.peak) <= w; });
+  }
+
+  function metrics(rec, flag, truth) {
+    var tp = 0, fp = 0, fn = 0, quiet = 0, quietFlag = 0;
+    for (var i = 0; i < flag.length; i++) {
+      if (flag[i] && truth[i]) tp++;
+      else if (flag[i]) fp++;
+      else if (truth[i]) fn++;
+      var kp = rec.Kp[i];
+      if (kp !== null && kp < 3) { quiet++; if (flag[i]) quietFlag++; }
+    }
+    var ratio = function (a, b) { return b ? a / b : NaN; };
+    return {
+      n: flag.length, flagged: tp + fp, tp: tp, fp: fp, fn: fn,
+      stormHours: tp + fn,
+      precision: ratio(tp, tp + fp),
+      recall: ratio(tp, tp + fn),
+      quiet: quiet, quietFlag: quietFlag,
+      far: ratio(quietFlag, quiet)
+    };
+  }
+
+  var CONFIGS = [
+    ["spc_cal", "SPC, calendar quiet half"],
+    ["spc_kp", "SPC, Kp&lt;3 quiet rows"],
+    ["if_all", "Isolation Forest, all data"],
+    ["if_quiet", "Isolation Forest, Kp&lt;3 rows"]
+  ];
+
+  var fmt = function (v) { return isFinite(v) ? v.toFixed(3) : "n/a"; };
+  var pct = function (v) { return isFinite(v) ? (v * 100).toFixed(1) + "%" : "n/a"; };
+
+  function panel(key, values, rec, flag, tolHours, height) {
+    var W = 1000, H = height, L = 54, R = 12, T = 8, B = 4;
+    var pw = W - L - R, ph = H - T - B;
+    var title = label(key);
+    var lo = Infinity, hi = -Infinity;
+    values.forEach(function (v) { if (v !== null) { if (v < lo) lo = v; if (v > hi) hi = v; } });
+    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    if (hi === lo) hi = lo + 1;
+    var pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+
+    var n = rec.t.length, t0 = rec.t[0], t1 = rec.t[n - 1];
+    var X = function (t) { return L + ((t - t0) / (t1 - t0)) * pw; };
+    var Y = function (v) { return T + ph - ((v - lo) / (hi - lo)) * ph; };
+
+    var d = "", pen = false;
+    for (var i = 0; i < n; i++) {
+      var v = values[i];
+      if (v === null) { pen = false; continue; }
+      d += (pen ? "L" : "M") + X(rec.t[i]).toFixed(1) + " " + Y(v).toFixed(1) + " ";
+      pen = true;
+    }
+
+    var w = tolHours * HOUR;
+    var bx = X(Math.max(rec.peak - w, t0)), bw = X(Math.min(rec.peak + w, t1)) - bx;
+
+    var dots = "";
+    for (var j = 0; j < n; j++) {
+      if (flag[j] && values[j] !== null) {
+        dots += '<circle cx="' + X(rec.t[j]).toFixed(1) + '" cy="' + Y(values[j]).toFixed(1) +
+                '" r="2.6"/>';
+      }
+    }
+
+    var mid = (lo + hi) / 2;
+    var ticks = [lo + pad, mid, hi - pad].map(function (v) {
+      return '<text x="' + (L - 8) + '" y="' + (Y(v) + 3.5) + '" text-anchor="end">' +
+             (Math.abs(v) >= 10000 ? (v / 1000).toFixed(0) + "k" : v.toFixed(Math.abs(v) < 10 ? 1 : 0)) +
+             "</text>" +
+             '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/>';
+    }).join("");
+
+    return '<svg class="panel" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="' +
+      title + ' over the selected window with detector flags marked">' +
+      '<rect class="band" x="' + bx.toFixed(1) + '" y="' + T + '" width="' + Math.max(bw, 1).toFixed(1) + '" height="' + ph + '"/>' +
+      ticks +
+      '<path class="series" d="' + d + '"/>' +
+      '<g class="flags">' + dots + "</g>" +
+      '<text class="ptitle" x="' + (L + 6) + '" y="' + (T + 13) + '">' + title + "</text>" +
+      "</svg>";
+  }
+
+  // ---- precision-recall curve -------------------------------------------
+  //
+  // Sweeping the alert budget from 1 to N and recording precision and recall
+  // at each step IS the precision-recall curve, because flagging the top k by
+  // score is exactly what `topByScore` does. Walking the ranked list once and
+  // accumulating counts gives the whole curve in O(n), so this is cheap enough
+  // to recompute on every slider move.
+  function prCurve(rec, det, truth) {
+    var score = scoreOf(rec, det);
+    if (!score) return null;
+    var idx = [];
+    for (var i = 0; i < score.length; i++) if (score[i] !== null) idx.push(i);
+    if (!idx.length) return null;
+    idx.sort(function (a, b) { return score[b] - score[a] || a - b; });
+
+    var positives = 0;
+    for (var p = 0; p < truth.length; p++) if (truth[p]) positives++;
+    if (!positives) return null;
+
+    var tp = 0, pts = [];
+    for (var k = 0; k < idx.length; k++) {
+      if (truth[idx[k]]) tp++;
+      pts.push([tp / positives, tp / (k + 1)]);
+    }
+    return pts;
+  }
+
+  function drawCurve(rec, det, truth, now) {
+    var W = 460, H = 330, L = 44, R = 12, T = 12, B = 34;
+    var pw = W - L - R, ph = H - T - B;
+    var X = function (r) { return L + r * pw; };
+    var Y = function (p) { return T + ph - p * ph; };
+    var path = function (pts) {
+      var d = "";
+      for (var i = 0; i < pts.length; i++) {
+        d += (i ? "L" : "M") + X(pts[i][0]).toFixed(1) + " " + Y(pts[i][1]).toFixed(1) + " ";
+      }
+      return d;
+    };
+
+    var grid = "", ax = "";
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (v) {
+      grid += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/>' +
+              '<line class="gl" y1="' + T + '" y2="' + (T + ph) + '" x1="' + X(v) + '" x2="' + X(v) + '"/>';
+      ax += '<text x="' + (L - 7) + '" y="' + (Y(v) + 3.5) + '" text-anchor="end">' + v.toFixed(2) + "</text>" +
+            '<text x="' + X(v) + '" y="' + (T + ph + 15) + '" text-anchor="middle">' + v.toFixed(2) + "</text>";
+    });
+
+    var others = "";
+    CONFIGS.forEach(function (c) {
+      if (c[0] === det) return;
+      var pts = prCurve(rec, c[0], truth);
+      if (pts) others += '<path class="other" d="' + path(pts) + '"/>';
+    });
+
+    var mine = prCurve(rec, det, truth);
+    var main = mine ? '<path class="curve' + (SPC[det] ? "" : " forest") + '" d="' + path(mine) + '"/>' : "";
+
+    var dot = "";
+    if (isFinite(now.precision) && isFinite(now.recall)) {
+      dot = '<circle class="now" cx="' + X(now.recall).toFixed(1) + '" cy="' +
+            Y(now.precision).toFixed(1) + '" r="5.5"/>';
+    }
+
+    return '<svg class="prc" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' +
+      'Precision against recall. The selected detector reaches precision ' + fmt(now.precision) +
+      ' at recall ' + fmt(now.recall) + ' with the current settings.">' +
+      grid + ax +
+      '<rect class="frame" x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '"/>' +
+      others + main + dot +
+      '<text class="atitle" x="' + (L + pw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">Recall</text>' +
+      '<text class="atitle" x="-' + (T + ph / 2) + '" y="11" transform="rotate(-90)" text-anchor="middle">Precision</text>' +
+      "</svg>";
+  }
+
+  // ---- flag-only ribbon, for the side-by-side comparison ------------------
+  function ribbon(rec, flag, tolHours) {
+    var W = 1000, H = 46, L = 2, R = 2, T = 3;
+    var pw = W - L - R, ph = H - T * 2;
+    var n = rec.t.length, t0 = rec.t[0], t1 = rec.t[n - 1];
+    var X = function (t) { return L + ((t - t0) / (t1 - t0)) * pw; };
+    var w = tolHours * HOUR;
+    var bx = X(Math.max(rec.peak - w, t0)), bw = X(Math.min(rec.peak + w, t1)) - bx;
+
+    var hits = "";
+    for (var i = 0; i < n; i++) {
+      if (flag[i]) {
+        var x = X(rec.t[i]).toFixed(1);
+        hits += '<line class="hit" x1="' + x + '" x2="' + x + '" y1="' + T + '" y2="' + (T + ph) + '"/>';
+      }
+    }
+    return '<svg class="ribbon" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<rect class="band" x="' + bx.toFixed(1) + '" y="' + T + '" width="' + Math.max(bw, 1).toFixed(1) +
+      '" height="' + ph + '"/>' + hits +
+      '<rect class="box" x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '"/></svg>';
+  }
+
+  // ---- hero figure --------------------------------------------------------
+  //
+  // Each detector at its own default threshold, so the counts are the published
+  // ones and do not depend on where the explorer's controls sit.
+  var HERO = [
+    ["spc_cal", "SPC 3 sigma, calendar quiet half"],
+    ["if_quiet", "Isolation Forest, Kp&lt;3 rows"]
+  ];
+
+  function dateAxis(rec, zone) {
+    var d0 = new Date(rec.t[0] * 1000), d1 = new Date(rec.t[rec.t.length - 1] * 1000);
+    var opt = { month: "short", day: "numeric", timeZone: "UTC" };
+    return '<div class="xaxis"><span>' + d0.toLocaleDateString("en-GB", opt) +
+           "</span><span>" + d1.toLocaleDateString("en-GB", opt) + zone + "</span></div>";
+  }
+
+  function drawHero(rec) {
+    var said = [];
+    var rows = HERO.map(function (h) {
+      var f = flags(rec, h[0], 3, "default");
+      var count = f.filter(Boolean).length;
+      said.push(h[1] + ": " + count + " flagged hours");
+      return '<div class="rib-head"><b>' + h[1] + '</b><span class="stat">' + count +
+             " flagged</span></div>" + ribbon(rec, f, 24);
+    }).join("");
+    var t0 = rec.t[0], t1 = rec.t[rec.t.length - 1];
+    var at = (rec.peak - t0) / (t1 - t0) * 100;
+    var host = el("hero-ribbons");
+    host.innerHTML = '<div class="hero-storm"><span style="left:' + at.toFixed(1) +
+                     '%">the storm</span></div>' + rows + dateAxis(rec, "");
+    host.setAttribute("role", "img");
+    host.setAttribute("aria-label", "Two timelines of October 2003 with the storm window shaded. " +
+                      said.join(". ").replace(/&lt;/g, "<") + ".");
+  }
+
+  function nameOf(det) {
+    for (var i = 0; i < CONFIGS.length; i++) if (CONFIGS[i][0] === det) return CONFIGS[i][1];
+    return det;
+  }
+
+  // ---- day buckets, shared by the heatmap --------------------------------
+  function byDay(rec) {
+    var days = [], index = {};
+    for (var i = 0; i < rec.t.length; i++) {
+      var key = new Date(rec.t[i] * 1000).toISOString().slice(0, 10);
+      if (!(key in index)) { index[key] = days.length; days.push({ key: key, rows: [] }); }
+      days[index[key]].rows.push(i);
+    }
+    return days;
+  }
+
+  function drawHeat(rec, det, sigma, md, budget) {
+    var days = byDay(rec);
+    var rows = CONFIGS.map(function (c) {
+      var f = flags(rec, c[0], sigma, md, budget);
+      return {
+        det: c[0], label: c[1],
+        rates: days.map(function (d) {
+          var hit = 0;
+          for (var i = 0; i < d.rows.length; i++) if (f[d.rows[i]]) hit++;
+          return d.rows.length ? hit / d.rows.length : 0;
+        })
+      };
+    });
+
+    // One shared scale across all four rows, otherwise a restrained detector
+    // and a constantly firing one would look identical.
+    var peak = 0;
+    rows.forEach(function (r) { r.rates.forEach(function (v) { if (v > peak) peak = v; }); });
+    if (peak <= 0) peak = 1;
+
+    el("heat").innerHTML = rows.map(function (r) {
+      var cells = r.rates.map(function (v, i) {
+        var day = days[i].key.slice(8);
+        return '<i style="opacity:' + (v === 0 ? 0.06 : (0.14 + 0.86 * (v / peak))).toFixed(3) +
+               '" title="' + day + ": " + (v * 100).toFixed(0) + '% of hours flagged"></i>';
+      }).join("");
+      return '<div class="heat-row"><div class="heat-name' + (r.det === det ? " me" : "") + '">' +
+             r.label + '</div><div class="heat-cells" role="img" aria-label="' +
+             r.label.replace(/&lt;/g, "<") + ', daily alert rate, peak ' +
+             (Math.max.apply(null, r.rates) * 100).toFixed(0) + ' percent">' + cells + "</div></div>";
+    }).join("");
+
+    el("heat-axis").innerHTML = days.map(function (d, i) {
+      var n = +d.key.slice(8);
+      return "<span>" + (days.length > 16 && i % 3 ? "" : n) + "</span>";
+    }).join("");
+    el("heat-ramp").innerHTML = [0.06, 0.3, 0.52, 0.74, 1].map(function (o) {
+      return '<i style="opacity:' + o + '"></i>';
+    }).join("");
+    el("heat-max").textContent = (peak * 100).toFixed(0) + "%";
+  }
+
+  function render() {
+    var rec = storm;
+    var det = el("c-det").value;
+    var sigma = parseFloat(el("c-sigma").value);
+    var tol = parseInt(el("c-tol").value, 10);
+    var md = mode();
+    var budget = parseInt(el("c-budget").value, 10);
+    var isSpc = !!SPC[det];
+    var matched = md === "budget";
+
+    el("v-sigma").textContent = sigma.toFixed(1);
+    el("v-tol").textContent = tol;
+    el("v-budget").textContent = budget;
+    el("ctl-sigma").hidden = matched;
+    el("ctl-budget").hidden = !matched;
+    el("ctl-sigma").classList.toggle("disabled", !isSpc);
+    el("c-sigma").disabled = !isSpc;
+    el("sigma-note").hidden = isSpc || matched;
+    el("budget-compare").hidden = !matched;
+
+    var flag = flags(rec, det, sigma, md, budget);
+    var truth = truthMask(rec, tol);
+
+    if (matched) {
+      el("budget-rows").innerHTML = CONFIGS.map(function (c) {
+        var f = flags(rec, c[0], sigma, "budget", budget);
+        var m = metrics(rec, f, truth);
+        var me = c[0] === det ? ' style="font-weight:650"' : "";
+        return "<tr" + me + "><td>" + c[1] + "</td><td>" + m.flagged + "</td><td>" +
+               fmt(m.precision) + "</td><td>" + fmt(m.recall) + "</td><td>" +
+               pct(m.far) + "</td></tr>";
+      }).join("");
+    }
+    var m = metrics(rec, flag, truth);
+
+    el("m-flag").textContent = m.flagged;
+    el("m-flagsub").textContent = (m.flagged / m.n * 100).toFixed(1) + "% of " + m.n + " hours";
+    el("m-prec").textContent = fmt(m.precision);
+    el("m-rec").textContent = fmt(m.recall);
+    el("m-far").textContent = pct(m.far);
+    el("m-farsub").textContent = m.quietFlag + " of " + m.quiet + " hours with Kp<3";
+
+    el("m-table").innerHTML = [
+      ["Hours in window", m.n], ["Hours flagged", m.flagged],
+      ["Storm hours (within " + tol + " h of peak)", m.stormHours],
+      ["True positives", m.tp], ["False positives", m.fp], ["False negatives", m.fn],
+      ["Precision", fmt(m.precision)], ["Point-wise recall", fmt(m.recall)],
+      ["Quiet-time false-alarm rate", pct(m.far)]
+    ].map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td></tr>"; }).join("");
+
+    // Confusion matrix. TN is the only count metrics() does not carry, and it
+    // is the rest of the window.
+    var tn = m.n - m.tp - m.fp - m.fn;
+    el("cm-tp").textContent = m.tp;
+    el("cm-fp").textContent = m.fp;
+    el("cm-fn").textContent = m.fn;
+    el("cm-tn").textContent = tn;
+    el("cm-alt").textContent =
+      "Of " + m.flagged + " flagged hours, " + m.tp + " landed inside the storm window and " +
+      m.fp + " did not. " + m.fn + " storm hours were missed. Storm hours are " +
+      (m.stormHours / m.n * 100).toFixed(0) + "% of this window, which is why accuracy is useless here: " +
+      "flagging nothing would score " + ((m.n - m.stormHours) / m.n * 100).toFixed(0) + "%.";
+
+    // Precision-recall curve.
+    el("prc-host").innerHTML = drawCurve(rec, det, truth, m);
+    el("prc-key").style.background = SPC[det] ? "var(--series-1)" : "var(--series-2)";
+    el("prc-name").innerHTML = nameOf(det);
+
+    var html = rec.features.map(function (f) {
+      return panel(f, rec.raw[f], rec, flag, tol, 84);
+    }).join("") + panel("Kp", rec.Kp, rec, flag, tol, 84);
+
+    var axis = dateAxis(rec, " (UTC)");
+    el("panels").innerHTML = html + axis;
+    el("tip").hidden = true;
+    attachHover();
+
+    // Side-by-side ribbons.
+    var cmp = el("c-cmp").value;
+    var row = function (key, f) {
+      var mm = metrics(rec, f, truth);
+      return '<div class="rib-head"><b>' + nameOf(key) + '</b>' +
+             '<span class="stat">' + mm.flagged + " hours &middot; precision " + fmt(mm.precision) +
+             " &middot; recall " + fmt(mm.recall) + " &middot; quiet FAR " + pct(mm.far) + "</span></div>" +
+             ribbon(rec, f, tol);
+    };
+    el("ribbons").innerHTML = cmp
+      ? row(det, flag) + row(cmp, flags(rec, cmp, sigma, md, budget)) + axis
+      : "";
+
+    drawHeat(rec, det, sigma, md, budget);
+  }
+
+  function selectStorm() {
+    storm = data.storms[parseInt(el("c-storm").value, 10)];
+    render();
+  }
+
+  // Put the explorer on the worked example's settings, so the figures quoted
+  // there are the figures the reader lands on.
+  function halloween() {
+    return data.storms.findIndex(function (s) { return s.name.indexOf("Halloween") >= 0; });
+  }
+
+  el("open-example").addEventListener("click", function () {
+    el("mode-default").checked = true;
+    el("c-det").value = "spc_cal";
+    el("c-cmp").value = "if_quiet";
+    el("c-sigma").value = 3;
+    el("c-tol").value = 24;
+    if (!data) return;               // the first render picks these settings up
+    el("c-storm").value = Math.max(halloween(), 0);
+    selectStorm();
+  });
+
+  // Crosshair and tooltip. An HTML chart is interactive by default, so the
+  // reader should be able to read values off it rather than estimate them.
+  function attachHover() {
+    var host = el("panels"), tip = el("tip");
+    var svgs = host.querySelectorAll("svg.panel");
+    if (!svgs.length) return;
+
+    function move(ev) {
+      var rec = storm, n = rec.t.length;
+      var box = svgs[0].getBoundingClientRect();
+      var L = 54 / 1000, R = 12 / 1000;             // viewBox margins as fractions
+      var x0 = box.left + box.width * L, x1 = box.right - box.width * R;
+      var frac = (ev.clientX - x0) / (x1 - x0);
+      if (frac < 0 || frac > 1) { hide(); return; }
+      var i = Math.round(frac * (n - 1));
+      if (i < 0 || i >= n) { hide(); return; }
+
+      var det = el("c-det").value, sigma = parseFloat(el("c-sigma").value);
+      var flag = flags(rec, det, sigma, mode(),
+                       parseInt(el("c-budget").value, 10))[i];
+      var when = new Date(rec.t[i] * 1000).toISOString().slice(0, 16).replace("T", " ");
+      var rows = rec.features.map(function (f) {
+        var v = rec.raw[f][i];
+        return (SHORT[f] || f) + ": <b>" +
+               (v === null ? "n/a" : v.toLocaleString("en-GB") + (UNITS[f] || "")) + "</b>";
+      });
+      rows.push("Kp: <b>" + (rec.Kp[i] === null ? "n/a" : rec.Kp[i]) + "</b>");
+      if (flag) rows.push('<span class="hit">flagged as anomalous</span>');
+      tip.innerHTML = when + " UTC<br>" + rows.join("<br>");
+      tip.hidden = false;
+
+      var hostBox = host.getBoundingClientRect();
+      var tx = ev.clientX - hostBox.left + 14;
+      if (tx + tip.offsetWidth > hostBox.width) tx = ev.clientX - hostBox.left - tip.offsetWidth - 14;
+      tip.style.left = Math.max(0, tx) + "px";
+      tip.style.top = Math.max(0, ev.clientY - hostBox.top + 12) + "px";
+
+      var px = 54 + frac * (1000 - 54 - 12);
+      svgs.forEach(function (svg) {
+        var line = svg.querySelector(".cross");
+        if (!line) {
+          line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("class", "cross");
+          line.setAttribute("y1", 0); line.setAttribute("y2", svg.viewBox.baseVal.height);
+          svg.appendChild(line);
+        }
+        line.setAttribute("x1", px); line.setAttribute("x2", px);
+        line.style.display = "";
+      });
+    }
+
+    function hide() {
+      tip.hidden = true;
+      host.querySelectorAll(".cross").forEach(function (l) { l.style.display = "none"; });
+    }
+
+    host.addEventListener("mousemove", move);
+    host.addEventListener("mouseleave", hide);
+    host.addEventListener("touchstart", function () { hide(); }, { passive: true });
+  }
+
+  // ---- live monitor status tile -----------------------------------------
+  //
+  // Two ages decide what this says, and they fail independently. The job can
+  // run fine while NOAA goes quiet (status nodata), or NOAA can be fine while
+  // the job itself stops publishing (a stale file). Either one means the page
+  // does not know, and saying so is the whole point of the tile.
+  var STATUS_SCHEMA = 1;
+
+  // The scheduled job commits only on a state change, a weekly heartbeat, or
+  // when the published file passes two days old, so up to about three days is
+  // normal. Four is the point at which something has actually broken.
+  var STATUS_STALE_DAYS = 4;
+
+  function showStatus(kind, head, sub) {
+    var card = el("status-card");
+    card.className = "status-card " + kind;
+    el("status-head").textContent = head;
+    el("status-sub").textContent = sub;
+  }
+
+  function ago(hours) {
+    if (hours < 1) return Math.round(hours * 60) + " minutes ago";
+    if (hours < 48) return Math.round(hours) + " hours ago";
+    return Math.round(hours / 24) + " days ago";
+  }
+
+  function renderStatus(s) {
+    if (!s || s.schema !== STATUS_SCHEMA) {
+      showStatus("unknown", "Live monitor: unknown",
+        "The published status file is in a format this page does not recognise.");
+      return;
+    }
+    var published = Date.parse(s.generated_at);
+    var publishedAgeH = isNaN(published) ? Infinity : (Date.now() - published) / 3.6e6;
+
+    if (publishedAgeH > STATUS_STALE_DAYS * 24) {
+      showStatus("unknown", "Live monitor: unknown",
+        "The scheduled job last published " + ago(publishedAgeH) +
+        ". That is beyond the point where its verdict means anything, so this page " +
+        "will not repeat it.");
+      return;
+    }
+    if (s.status !== "ok") {
+      showStatus("unknown", "Live monitor: unknown",
+        "The job ran " + ago(publishedAgeH) + " and reported that upstream data was " +
+        "unusable, so there is no verdict. " + (s.message || ""));
+      return;
+    }
+    var active = s.active_now === true;
+    showStatus(active ? "alert" : "ok",
+      "Live monitor: " + (active ? "anomaly in the latest sample" : "nothing anomalous"),
+      "Geomagnetic conditions " + (s.storm_class || "unclassified") +
+      ". Scored " + s.n_samples + " samples, " + s.n_flagged + " flagged. " +
+      "NOAA data was " + ago(s.data_age_hours) + " when the job ran " + ago(publishedAgeH) + ".");
+  }
+
+  fetch("../../docs/status.json").then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(renderStatus).catch(function () {
+    showStatus("unknown", "Live monitor: unknown",
+      "No usable status file was published, so this page has nothing to report.");
+  });
+
+  fetch("../../docs/storms.json").then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function (j) {
+    data = j;
+    el("c-storm").innerHTML = j.storms.map(function (s, i) {
+      var y = new Date(s.peak * 1000).getUTCFullYear();
+      return '<option value="' + i + '">' + s.name + ", " + y + " (Kp " + s.maxKp.toFixed(0) + ")</option>";
+    }).join("");
+    // Default to the Halloween Storms: October 2003 is the hardest window in
+    // the set and the one the hero figure shows.
+    var d = halloween();
+    if (d >= 0) drawHero(j.storms[d]);
+    el("c-storm").value = d < 0 ? 0 : d;
+    ["c-sigma", "c-tol", "c-budget"].forEach(function (id) {
+      el(id).addEventListener("input", render);
+    });
+    ["c-det", "c-cmp"].forEach(function (id) {
+      el(id).addEventListener("change", render);
+    });
+    document.querySelectorAll('input[name="mode"]').forEach(function (r) {
+      r.addEventListener("change", render);
+    });
+    el("c-storm").addEventListener("change", selectStorm);
+    selectStorm();
+  }).catch(function (e) {
+    if (!data) el("hero-ribbons").textContent = "The timeline could not be loaded.";
+    el("panels").innerHTML = '<p class="small">Could not load <code>storms.json</code> (' +
+      e.message + '). This section needs to be served over http, for example ' +
+      'with <code>python -m http.server</code> from the <code>docs/</code> folder. ' +
+      'It works normally on the published site.</p>';
+  });
+})();
+</script>
+
+</body>
+</html>
