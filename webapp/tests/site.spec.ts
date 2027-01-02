@@ -191,6 +191,37 @@ test("changing the detector and threshold rescores and updates the address", asy
   await expect(page).toHaveURL(/storm=halloween-storms&mode=budget&budget=130/);
 });
 
+test("an alert opens on a slow connection, even straight after a change", async ({ page }) => {
+  await page.route(/\/anomaly\//, async (route) => {
+    await new Promise((r) => setTimeout(r, 600));
+    await route.continue();
+  });
+  await page.goto("/dashboard/?hour=500");
+  const link = page.getByTestId("anomaly-table").getByRole("link").first();
+  await expect(link).toBeVisible();
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "Forward a day")!;
+    button.click();
+    // Click as soon as the list has caught up, which is before the address has.
+    const open = () => {
+      const first = document.querySelector<HTMLAnchorElement>("[data-testid=anomaly-table] a")!;
+      if (first.href.includes("hour=524")) first.click();
+      else requestAnimationFrame(open);
+    };
+    open();
+  });
+  await expect(page).toHaveURL(/\/anomaly\//);
+  await page.getByRole("link", { name: "Back to the replay" }).click();
+  await expect(page).toHaveURL(/hour=524/);
+});
+
+test("opening an alert works while the replay is playing", async ({ page }) => {
+  await page.goto("/dashboard/?hour=100");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByTestId("anomaly-table").getByRole("link").last().click();
+  await expect(page).toHaveURL(/\/anomaly\//);
+});
+
 test("a bad anomaly link explains itself", async ({ page }) => {
   await page.goto("/anomaly/?at=1999-01-01T00");
   await expect(page.getByRole("heading", { name: "No anomaly starts at that hour" })).toBeVisible();

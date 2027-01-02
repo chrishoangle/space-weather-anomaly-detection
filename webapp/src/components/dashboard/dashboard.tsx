@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CircleHelp, RotateCcw, TriangleAlert } from "lucide-react";
 import { Ribbon } from "@/components/charts/ribbon";
 import { AnomalyTable } from "@/components/dashboard/anomaly-table";
@@ -48,11 +48,19 @@ function Loaded({ storms }: { storms: StormRecord[] }) {
 
   // The address keeps the view, so a link or Back returns to it. It waits for
   // things to settle, because browsers limit how often a page may rewrite it.
+  // Rewriting it while a link is opening would cancel that link, so a click
+  // writes it first and drops the wait.
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saveAddress = useCallback(() => {
+    clearTimeout(waiting.current);
+    const address = `${window.location.pathname}${viewQuery(view)}`;
+    if (address !== window.location.pathname + window.location.search) window.history.replaceState(null, "", address);
+  }, [view]);
   useEffect(() => {
     if (playing) return;
-    const timer = setTimeout(() => window.history.replaceState(null, "", `${window.location.pathname}${viewQuery(view)}`), 150);
-    return () => clearTimeout(timer);
-  }, [view, playing]);
+    waiting.current = setTimeout(saveAddress, 150);
+    return () => clearTimeout(waiting.current);
+  }, [saveAddress, playing]);
 
   const rec = storms.find((s) => slugOf(s) === view.storm) ?? storms[0];
   const hour = view.hour < 0 ? peakHour(rec) : Math.min(rec.t.length - 1, view.hour);
@@ -68,7 +76,7 @@ function Loaded({ storms }: { storms: StormRecord[] }) {
   const cutoff = useMemo(() => cutoffFor(rec, settings), [rec, settings]);
 
   return (
-    <div className="space-y-14">
+    <div className="space-y-14" onClickCapture={(event) => (event.target as Element).closest("a") && saveAddress()}>
       <section aria-label="Replay" className="rounded-xl bg-card p-4 sm:p-6">
         <div className="mb-6 grid gap-4 border-b pb-6 sm:grid-cols-2">
           <Pick
