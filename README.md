@@ -75,6 +75,7 @@ See [ROADMAP.md](ROADMAP.md) for the milestone plan and design decisions.
   reproducibility, interface parity.
 - `tests/test_daily_detection.py`: Operational contract of the unattended job.
 - `webapp/`: Next.js site with the anomaly dashboard (see "Web App" below).
+- `film/`: Remotion project that draws the film on the home page.
 - `legacy/`: The single-file site that `webapp/` replaces.
 
 ## Web App
@@ -101,6 +102,20 @@ regenerate the inputs:
 python scripts/export_web_data.py
 python webapp/scripts/export_parity_fixture.py
 ```
+
+For the film on the home page, `film/` draws March 2015 from `docs/storms.json`
+and scores it with the same TypeScript as the dashboard. The finished files are
+committed in `webapp/public/film/`, so building the site does not require
+Remotion. After any change to the storm data or the detectors, render it again:
+
+```bash
+cd film
+npm install
+npm run render       # three sizes, each checked against a 5 MB limit
+```
+
+Remotion is free for individuals and small companies. Larger companies need a
+[licence](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md).
 
 `.github/workflows/deploy-webapp.yml` tests the site and publishes it to GitHub
 Pages when a change to it or its data reaches `main`. It needs **Settings →

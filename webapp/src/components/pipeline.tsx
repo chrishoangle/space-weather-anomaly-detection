@@ -32,7 +32,7 @@ export function Pipeline() {
   const forest = useRef<HTMLDivElement>(null);
   const score = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLDivElement>(null);
-  const beam = { containerRef: box, pathColor: "#3b5296", pathOpacity: 0.6, duration: 4, repeatDelay: 1.5 };
+  const beam = { containerRef: box, pathColor: "var(--input)", pathOpacity: 0.6, duration: 4, repeatDelay: 1.5 };
   return (
     <div ref={box} className="relative grid gap-10 md:grid-cols-4 md:items-center">
       <Node ref={data} icon={Database} title="Telemetry">
@@ -49,11 +49,11 @@ export function Pipeline() {
         A scheduled job scores fresh NOAA data and reports &ldquo;unknown&rdquo; when the feed is stale.
       </Node>
       <div className="hidden md:block">
-        <AnimatedBeam {...beam} fromRef={data} toRef={spc} gradientStartColor="#22d3ee" gradientStopColor="#0e9fc4" />
-        <AnimatedBeam {...beam} fromRef={data} toRef={forest} gradientStartColor="#22d3ee" gradientStopColor="#d9772b" />
-        <AnimatedBeam {...beam} delay={0.8} curvature={-90} fromRef={spc} toRef={score} gradientStartColor="#0e9fc4" gradientStopColor="#22d3ee" />
-        <AnimatedBeam {...beam} delay={0.8} curvature={90} fromRef={forest} toRef={score} gradientStartColor="#d9772b" gradientStopColor="#22d3ee" />
-        <AnimatedBeam {...beam} delay={1.6} fromRef={score} toRef={live} gradientStartColor="#22d3ee" gradientStopColor="#8fb4ff" />
+        <AnimatedBeam {...beam} fromRef={data} toRef={spc} gradientStartColor="var(--spc)" gradientStopColor="var(--spc)" />
+        <AnimatedBeam {...beam} fromRef={data} toRef={forest} gradientStartColor="var(--spc)" gradientStopColor="var(--forest)" />
+        <AnimatedBeam {...beam} delay={0.8} curvature={-90} fromRef={spc} toRef={score} gradientStartColor="var(--spc)" gradientStopColor="var(--spc)" />
+        <AnimatedBeam {...beam} delay={0.8} curvature={90} fromRef={forest} toRef={score} gradientStartColor="var(--forest)" gradientStopColor="var(--spc)" />
+        <AnimatedBeam {...beam} delay={1.6} fromRef={score} toRef={live} gradientStartColor="var(--spc)" gradientStopColor="var(--spc)" />
       </div>
     </div>
   );

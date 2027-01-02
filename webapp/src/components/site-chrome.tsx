@@ -15,8 +15,8 @@ export function SiteHeader() {
   const path = usePathname();
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <Link href="/" className="flex min-h-11 items-center gap-2 font-semibold">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
+        <Link href="/" className="flex min-h-11 items-center gap-2 font-semibold whitespace-nowrap">
           <Orbit className="size-5 text-primary" aria-hidden />
           <span>
             Space Weather<span className="hidden sm:inline"> Anomaly Detection</span>
@@ -31,7 +31,7 @@ export function SiteHeader() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center px-3 text-muted-foreground transition-colors hover:text-foreground",
+                  "flex min-h-11 items-center px-2 text-muted-foreground sm:px-3 transition-colors hover:text-foreground",
                   active && "font-medium text-primary",
                 )}
               >
@@ -41,7 +41,7 @@ export function SiteHeader() {
           })}
           <a
             href={REPO}
-            className="flex min-h-11 items-center px-3 text-muted-foreground transition-colors hover:text-foreground"
+            className="flex min-h-11 items-center px-2 text-muted-foreground sm:px-3 transition-colors hover:text-foreground"
           >
             GitHub
           </a>

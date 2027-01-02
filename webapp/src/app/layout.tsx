@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
-import { Fira_Code, Fira_Sans } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { MotionProvider } from "@/components/motion";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
-const sans = Fira_Sans({
-  variable: "--font-fira-sans",
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
-});
-const mono = Fira_Code({ variable: "--font-fira-code", subsets: ["latin"] });
+// One variable font. The width axis is what gives headings their wide cut.
+const sans = Archivo({ variable: "--font-archivo", axes: ["wdth"], subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: {
@@ -38,7 +34,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} dark antialiased`}>
+    <html lang="en" className={`${sans.variable} dark antialiased`}>
       <body className="flex min-h-dvh flex-col">
         <a
           href="#main"

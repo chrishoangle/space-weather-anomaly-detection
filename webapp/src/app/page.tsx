@@ -1,25 +1,26 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { Dumbbell } from "@/components/charts/dumbbell";
-import { Ribbon } from "@/components/charts/ribbon";
+import { HeroFilm } from "@/components/hero-film";
 import { LiveStatus } from "@/components/live-status";
 import { Reveal, Ticker } from "@/components/motion";
 import { Pipeline } from "@/components/pipeline";
-import { BorderBeam } from "@/components/ui/border-beam";
 import { buttonVariants } from "@/components/ui/button";
 import { defaultFlags, matchedBudget, readStorms } from "@/lib/build-data";
-import { DETECTORS, type DetectorKey } from "@/lib/evaluation";
-import { count, day, fixed, percent } from "@/lib/format";
+import { DETECTORS, slugOf, truthMask } from "@/lib/evaluation";
+import { count, fixed, percent } from "@/lib/format";
 import results from "@/data/results.json";
 
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
 export default function Home() {
   const storms = readStorms();
-  const october = storms.find((s) => s.name === "Halloween Storms")!;
-  const ribbons = (["spc_cal", "if_quiet"] as DetectorKey[]).map((key) => {
-    const flags = defaultFlags(october, key);
-    return { key, flags, total: flags.filter(Boolean).length };
+  // The film in /film draws these same hours with this same scoring.
+  const march = storms.find((s) => s.name === "St. Patrick's Day")!;
+  const inStorm = truthMask(march, 24);
+  const stormHours = inStorm.filter(Boolean).length;
+  const [calm, loud] = (["spc_cal", "if_quiet"] as const).map((key) => {
+    const flags = defaultFlags(march, key);
+    return { flagged: flags.filter(Boolean).length, hits: flags.filter((on, i) => on && inStorm[i]).length };
   });
   const matched = matchedBudget(storms);
   const gapBefore = mean(matched.map((r) => r.baseline - r.forest));
@@ -28,48 +29,31 @@ export default function Home() {
 
   return (
     <>
-      <section className="starfield border-b">
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:py-24">
-          <div>
-            <h1 className="text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
-              The best-scoring detector was the worst one.
-            </h1>
-            <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-              I built a solar storm detector on {count(worst.n_samples)} hours of NASA telemetry, and an
-              evaluation that caught the highest-recall model flagging nearly a third of all hours.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/dashboard" className={buttonVariants({ size: "lg" })}>
-                Explore the anomalies <ArrowRight aria-hidden />
-              </Link>
-              <Link href="/about" className={buttonVariants({ size: "lg", variant: "outline" })}>
-                How it works
-              </Link>
-            </div>
+      <section className="border-b">
+        <div className="relative z-10 mx-auto max-w-6xl px-4 pt-10 pb-10 sm:px-6 lg:pt-8 lg:pb-0">
+          <h1 className="max-w-[46rem] text-[clamp(2.25rem,5.2vw,4.125rem)] leading-[1.03] font-medium tracking-[-0.02em] font-stretch-[120%]">
+            The best-scoring detector was the worst one
+          </h1>
+          <p className="mt-5 max-w-xl text-lg text-pretty text-muted-foreground">
+            It caught {loud.hits} of {stormHours} solar storm hours in March 2015, but raised the alarm
+            for {loud.flagged} of {count(march.t.length)}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href={`/dashboard/?storm=${slugOf(march)}&detector=if_quiet`} className={buttonVariants({ size: "lg" })}>
+              Explore this storm
+            </Link>
+            <Link href="/about" className={buttonVariants({ size: "lg", variant: "outline" })}>
+              How it works
+            </Link>
           </div>
-
-          <figure className="relative overflow-hidden rounded-2xl border bg-card p-5 sm:p-6">
-            <p className="font-medium">October 2003, two detectors</p>
-            <div className="mt-5 space-y-5">
-              {ribbons.map(({ key, flags, total }) => (
-                <div key={key}>
-                  <div className="mb-2 flex justify-between gap-3 text-sm">
-                    <span>{key === "spc_cal" ? "Simple 3σ baseline" : "Isolation Forest"}</span>
-                    <span className="shrink-0 font-mono text-muted-foreground">{total} hours</span>
-                  </div>
-                  <Ribbon rec={october} flags={flags} tolerance={24} color={`var(--${DETECTORS[key].family})`} height={52} />
-                </div>
-              ))}
-            </div>
-            <div className="mt-2 flex justify-between font-mono text-xs text-muted-foreground" aria-hidden>
-              <span>{day(october.t[0])}</span>
-              <span>{day(october.t.at(-1)!)}</span>
-            </div>
-            <figcaption className="mt-4 text-sm text-muted-foreground">
-              Coloured bars are flagged hours. The pale band is the 48 hours around the catalogued storm.
-            </figcaption>
-            <BorderBeam size={120} duration={9} colorFrom="#22d3ee" colorTo="#2e4cb4" />
-          </figure>
+        </div>
+        <div className="lg:-mt-16">
+          <HeroFilm
+            alt={`March 2015, hour by hour. The magnetic field spikes once, on 17 March. The 3σ baseline flagged ${calm.flagged} hours, ${calm.hits} of them in the storm. Isolation Forest flagged ${loud.flagged}, ${loud.hits} of them in the storm.`}
+          >
+            The line is the magnetic field carried by the solar wind. Bars are flagged hours. The shaded
+            band is the 24 hours either side of the storm&rsquo;s peak.
+          </HeroFilm>
         </div>
       </section>
 

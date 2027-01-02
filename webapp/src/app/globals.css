@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-fira-sans);
-  --font-mono: var(--font-fira-code);
-  --font-heading: var(--font-fira-sans);
+  --font-sans: var(--font-archivo);
+  --font-mono: var(--font-archivo);
+  --font-heading: var(--font-archivo);
   --color-spc: var(--spc);
   --color-forest: var(--forest);
   --color-signal: var(--signal);
@@ -54,36 +54,36 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Dark only. The two detector hues passed the dataviz colour-blindness
-   validator on the card surface; re-run it before changing either one. */
+/* Dark only. Amber (--forest) means an Isolation Forest alert and nothing else.
+   film/src/Film.tsx repeats these values, so change both and render again. */
 :root {
   color-scheme: dark;
-  --background: #060b1c;
-  --foreground: #e8eefc;
-  --card: #0b1530;
-  --card-foreground: #e8eefc;
-  --popover: #101c3d;
-  --popover-foreground: #e8eefc;
-  --primary: #22d3ee;
-  --primary-foreground: #04131c;
-  --secondary: #14224a;
-  --secondary-foreground: #e8eefc;
-  --muted: #14224a;
-  --muted-foreground: #9dadd0;
-  --accent: #1a2b5c;
-  --accent-foreground: #e8eefc;
-  --destructive: #fb7185;
-  --border: #1f2f5c;
-  --input: #2b3f78;
-  --ring: #22d3ee;
+  --background: #0e0e0d;
+  --foreground: #f1ede5;
+  --card: #181715;
+  --card-foreground: #f1ede5;
+  --popover: #211f1c;
+  --popover-foreground: #f1ede5;
+  --primary: #f1ede5;
+  --primary-foreground: #0e0e0d;
+  --secondary: #2b2925;
+  --secondary-foreground: #f1ede5;
+  --muted: #2b2925;
+  --muted-foreground: #a8a296;
+  --accent: #33302b;
+  --accent-foreground: #f1ede5;
+  --destructive: #f08a76;
+  --border: #33302b;
+  --input: #5a554c;
+  --ring: #f1ede5;
   --radius: 0.625rem;
 
-  --spc: #0e9fc4;
-  --forest: #d9772b;
-  --signal: #7f92bd;
-  --storm: #8fb4ff;
-  --good: #4ade80;
-  --warn: #fbbf24;
+  --spc: #d8d3c7;
+  --forest: #f0a040;
+  --signal: #8a8478;
+  --storm: #a8a296;
+  --good: #9cc59a;
+  --warn: #e0cf8f;
 }
 
 @layer base {
@@ -95,33 +95,13 @@
     scroll-behavior: smooth;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground tabular-nums;
   }
   h1, h2, h3 {
     text-wrap: balance;
   }
   a:focus-visible {
     @apply rounded-sm outline-2 outline-offset-2 outline-ring;
-  }
-}
-
-@layer utilities {
-  .starfield {
-    background-image:
-      radial-gradient(1px 1px at 4% 3%, #cfe0ff 50%, transparent),
-      radial-gradient(1.5px 1.5px at 13% 6%, #cfe0ff 50%, transparent),
-      radial-gradient(1px 1px at 22% 2%, #cfe0ff 50%, transparent),
-      radial-gradient(1px 1px at 31% 5%, #cfe0ff 50%, transparent),
-      radial-gradient(1.5px 1.5px at 39% 3%, #cfe0ff 50%, transparent),
-      radial-gradient(1px 1px at 48% 6%, #cfe0ff 50%, transparent),
-      radial-gradient(1px 1px at 57% 2%, #cfe0ff 50%, transparent),
-      radial-gradient(1.5px 1.5px at 66% 5%, #cfe0ff 50%, transparent),
-      radial-gradient(1px 1px at 75% 3%, #cfe0ff 50%, transparent),
-      radial-gradient(1px 1px at 83% 6%, #cfe0ff 50%, transparent),
-      radial-gradient(1.5px 1.5px at 91% 2%, #cfe0ff 50%, transparent),
-      radial-gradient(1px 1px at 97% 5%, #cfe0ff 50%, transparent),
-      radial-gradient(60rem 30rem at 85% -10%, rgb(14 159 196 / 0.22), transparent 70%),
-      radial-gradient(50rem 30rem at 0% 0%, rgb(46 76 180 / 0.25), transparent 70%);
   }
 }
 

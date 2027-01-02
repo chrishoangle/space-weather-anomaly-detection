@@ -23,8 +23,11 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 test("hero page loads", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The best-scoring detector was the worst one.");
-  await expect(page.getByText("207 hours")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The best-scoring detector was the worst one");
+  // The film has these four numbers drawn into it. If they ever change here,
+  // render it again: cd film && npm run render
+  await expect(page.getByText("It caught 44 of 49 solar storm hours")).toContainText("261 of 744");
+  await expect(page.getByAltText(/flagged 77 hours, 30 of them in the storm.*flagged 261, 44 of them/)).toBeVisible();
   // The counters must land on the published figures, and the re-test must
   // reproduce RESULTS.md section 4.6.
   const numbers = page.getByRole("region", { name: "Headline numbers" });
@@ -32,8 +35,41 @@ test("hero page loads", async ({ page }) => {
   for (const value of ["0.661", "0.136", "15.6"])
     await expect(numbers.locator("[aria-hidden]").getByText(value, { exact: true }).first()).toBeVisible({ timeout: 2500 });
   await expect(page.getByText("With both forced to the same alert budget")).toContainText("0.141 to 0.048");
-  await page.getByRole("link", { name: "Explore the anomalies" }).click();
-  await expect(page).toHaveURL(/\/dashboard\//);
+  await page.getByRole("link", { name: "Explore this storm" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/\?storm=st-patrick-s-day&detector=if_quiet/);
+  await expect(page.getByTestId("metrics")).toContainText("261");
+});
+
+test("nothing covers the hero buttons", async ({ page }) => {
+  await page.goto("/");
+  for (const name of ["Explore this storm", "How it works"])
+    await page.getByRole("link", { name }).click({ trial: true, timeout: 3000 });
+});
+
+test("the hero film plays, loops and can be paused", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const film = page.getByTestId("hero-film");
+  await expect(film).toHaveAttribute("src", isMobile ? /phone\.mp4$/ : /wide\.mp4$/);
+  const time = () => film.evaluate((v: HTMLVideoElement) => v.currentTime);
+  await expect.poll(time).toBeGreaterThan(0.2);
+  await expect(film).toHaveJSProperty("loop", true);
+  await expect(film).toHaveJSProperty("muted", true);
+  await page.getByRole("button", { name: "Pause film" }).click();
+  await expect(film).toHaveJSProperty("paused", true);
+  await page.getByRole("button", { name: "Play film" }).click();
+  await expect(film).toHaveJSProperty("paused", false);
+});
+
+test("with reduced motion the film waits to be asked", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(r.url()));
+  await page.goto("/", { waitUntil: "networkidle" });
+  const play = page.getByRole("button", { name: "Play film" });
+  await expect(play).toBeVisible();
+  expect(requests.filter((u) => u.endsWith(".mp4"))).toEqual([]);
+  await play.click();
+  await expect(page.getByRole("button", { name: "Pause film" })).toBeVisible();
 });
 
 test("dashboard renders charts and the published metrics", async ({ page }) => {
