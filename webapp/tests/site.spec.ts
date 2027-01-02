@@ -42,7 +42,7 @@ test("hero page loads", async ({ page }) => {
 
 test("nothing covers the hero buttons", async ({ page }) => {
   await page.goto("/");
-  for (const name of ["Replay the storm", "How it works"])
+  for (const name of ["Replay the storm", "Read the method"])
     await page.getByRole("link", { name }).click({ trial: true, timeout: 3000 });
 });
 
@@ -237,12 +237,13 @@ test("a bad anomaly link explains itself", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "No alert starts at that hour" })).toBeVisible();
 });
 
-test("about page is accessible from the navigation", async ({ page }) => {
+test("the method page is accessible from the navigation", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "About" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About this project");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Method" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can a detector flag solar storms without crying wolf?");
   await expect(page.getByRole("heading", { name: "Limitations" })).toBeVisible();
   await expect(page.getByText("In 41 of the 49 storm hours")).toBeVisible();
+  await expect(page.getByText("About 6.6% of those hours")).toBeVisible();
 });
 
 test("the live monitor shows a fresh verdict", async ({ page }) => {

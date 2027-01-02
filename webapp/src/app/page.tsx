@@ -43,7 +43,7 @@ export default function Home() {
               Replay the storm
             </Link>
             <Link href="/about" className={buttonVariants({ size: "lg", variant: "outline" })}>
-              How it works
+              Read the method
             </Link>
           </div>
         </div>

@@ -8,7 +8,7 @@ import { REPO } from "@/lib/site";
 
 const NAV = [
   { href: "/dashboard", label: "Replay" },
-  { href: "/about", label: "About" },
+  { href: "/about", label: "Method" },
 ];
 
 export function SiteHeader() {

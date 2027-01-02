@@ -10,7 +10,7 @@ export function ToleranceChart({ data, title }: { data: TolerancePoint[]; title:
     <figure>
       <figcaption className="mb-2 font-medium">{title}</figcaption>
       <ChartContainer
-        config={{ spc: { label: "SPC, Kp<3", color: "var(--spc)" }, forest: { label: "Isolation Forest", color: "var(--forest)" } }}
+        config={{ spc: { label: "3σ baseline", color: "var(--spc)" }, forest: { label: "Isolation Forest", color: "var(--forest)" } }}
         className="aspect-auto h-56 w-full"
         aria-label={`${title} by storm window size, for both detectors`}
       >
