@@ -209,8 +209,6 @@ The OMNI2 responses for all five storm windows are committed under
 - `docs/METHODOLOGICAL_REVIEW.md` is an adversarial audit of this project's own
   claims, including the two that were found to overstate the evidence and the
   corrections applied.
-- `docs/EMPLOYER_FACING_POSITIONING.md` records how the public page is positioned
-  and why.
 
 ### Explainer page and browser dashboard
 
