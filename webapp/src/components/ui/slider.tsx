@@ -8,8 +8,9 @@ function Slider({
   min = 0,
   max = 100,
   label,
+  valueText,
   ...props
-}: SliderPrimitive.Root.Props & { label?: string }) {
+}: SliderPrimitive.Root.Props & { label?: string; valueText?: string }) {
   const _values = Array.isArray(value)
     ? value
     : Array.isArray(defaultValue)
@@ -42,6 +43,7 @@ function Slider({
             data-slot="slider-thumb"
             key={index}
             getAriaLabel={label ? () => label : undefined}
+            getAriaValueText={valueText ? () => valueText : undefined}
             className="relative block size-4 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-3.5 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
           />
         ))}

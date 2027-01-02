@@ -74,14 +74,15 @@ See [ROADMAP.md](ROADMAP.md) for the milestone plan and design decisions.
 - `tests/test_models.py`: Detector tests: index alignment, NaN handling,
   reproducibility, interface parity.
 - `tests/test_daily_detection.py`: Operational contract of the unattended job.
-- `webapp/`: Next.js site with the anomaly dashboard (see "Web App" below).
+- `webapp/`: Next.js site with the storm replay (see "Web App" below).
 - `film/`: Remotion project that draws the film on the home page.
 - `legacy/`: The single-file site that `webapp/` replaces.
 
 ## Web App
 
-`webapp/` is a static Next.js site with four pages: an overview, a dashboard, a
-detail page for each anomaly, and an explanation of the method. It has no server.
+`webapp/` is a static Next.js site with four pages: an overview, a replay that
+plays a storm month hour by hour, a detail page for each alert, and an
+explanation of the method. It has no server.
 The Python scripts write detector scores to `docs/storms.json`, and the browser
 applies the threshold and scores the result.
 
@@ -104,7 +105,7 @@ python webapp/scripts/export_parity_fixture.py
 ```
 
 For the film on the home page, `film/` draws March 2015 from `docs/storms.json`
-and scores it with the same TypeScript as the dashboard. The finished files are
+and scores it with the same TypeScript as the replay. The finished files are
 committed in `webapp/public/film/`, so building the site does not require
 Remotion. After any change to the storm data or the detectors, render it again:
 

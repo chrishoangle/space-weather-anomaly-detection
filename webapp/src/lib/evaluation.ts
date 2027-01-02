@@ -42,25 +42,25 @@ export const DETECTORS: Record<
   { label: string; short: string; family: "spc" | "forest"; published: string }
 > = {
   spc_cal: {
-    label: "SPC, calendar quiet half",
+    label: "3σ baseline, first half of month",
     short: "SPC, calendar",
     family: "spc",
     published: "SPC (3-sigma, calendar quiet half)",
   },
   spc_kp: {
-    label: "SPC, Kp<3 quiet rows",
+    label: "3σ baseline, quiet hours",
     short: "SPC, Kp<3",
     family: "spc",
     published: "SPC (3-sigma, Kp<3 quiet rows)",
   },
   if_all: {
-    label: "Isolation Forest, all data",
+    label: "Isolation Forest, all hours",
     short: "Forest, all data",
     family: "forest",
     published: "Isolation Forest (fit on all data)",
   },
   if_quiet: {
-    label: "Isolation Forest, Kp<3 rows",
+    label: "Isolation Forest, quiet hours",
     short: "Forest, Kp<3",
     family: "forest",
     published: "Isolation Forest (fit on Kp<3 rows)",

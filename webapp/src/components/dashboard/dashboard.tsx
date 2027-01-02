@@ -1,88 +1,122 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { CircleHelp, RotateCcw, TriangleAlert } from "lucide-react";
-import { PrChart } from "@/components/charts/pr-chart";
 import { Ribbon } from "@/components/charts/ribbon";
-import { StormChart } from "@/components/charts/storm-chart";
 import { AnomalyTable } from "@/components/dashboard/anomaly-table";
 import { Controls } from "@/components/dashboard/controls";
 import { FlagBreakdown } from "@/components/dashboard/flag-breakdown";
+import { Pick } from "@/components/dashboard/pick";
+import { Replay } from "@/components/dashboard/replay";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DETECTORS, DETECTOR_KEYS, type Episode, type StormRecord, cutoffFor, episodesFor, flaggedHours, flagsFor, metricsFor, scoreOf, slugOf, truthMask } from "@/lib/evaluation";
-import { count, day, fixed, hourKey, percent } from "@/lib/format";
+import { DETECTORS, DETECTOR_KEYS, HOUR, type StormRecord, cutoffFor, episodesFor, flaggedHours, flagsFor, metricsFor, scoreOf, slugOf, truthMask } from "@/lib/evaluation";
+import { count, fixed, hourKey, percent } from "@/lib/format";
 import { DEFAULT_VIEW, LIMITS, type View, parseView, viewQuery } from "@/lib/settings";
 import { useStorms } from "@/lib/use-storms";
 import { cn } from "@/lib/utils";
+
+const PrChart = dynamic(() => import("@/components/charts/pr-chart").then((m) => m.PrChart), {
+  ssr: false,
+  loading: () => <div className="h-80" />,
+});
 
 export function Dashboard() {
   const { storms, error } = useStorms();
   if (error) {
     return <p role="alert" className="rounded-xl border bg-card p-6">The detector data could not be loaded ({error}). Reload the page to try again.</p>;
   }
-  if (!storms) return <div aria-busy="true" aria-label="Loading detector data" className="h-[70rem] animate-pulse rounded-2xl bg-card" />;
+  if (!storms) return <DashboardLoading />;
   return <Loaded storms={storms} />;
 }
+
+export function DashboardLoading() {
+  return <div aria-busy="true" aria-label="Loading detector data" className="h-[70rem] rounded-xl bg-card" />;
+}
+
+const peakHour = (rec: StormRecord) => Math.round((rec.peak - rec.t[0]) / HOUR);
 
 function Loaded({ storms }: { storms: StormRecord[] }) {
   const params = useSearchParams();
   const [view, setView] = useState<View>(() => parseView(new URLSearchParams(params.toString())));
-  const change = useCallback((patch: Partial<View>) => {
-    setView((old) => {
-      const next = { ...old, ...patch };
-      // Replace, so dragging a slider does not fill the history.
-      queueMicrotask(() => window.history.replaceState(null, "", `${window.location.pathname}${viewQuery(next)}`));
-      return next;
-    });
-  }, []);
+  const [playing, setPlaying] = useState(false);
+  const change = useCallback((patch: Partial<View>) => setView((old) => ({ ...old, ...patch })), []);
+  const onHour = useCallback((hour: number) => change({ hour }), [change]);
+
+  // The address keeps the view, so a link or Back returns to it. It waits for
+  // things to settle, because browsers limit how often a page may rewrite it.
+  useEffect(() => {
+    if (playing) return;
+    const timer = setTimeout(() => window.history.replaceState(null, "", `${window.location.pathname}${viewQuery(view)}`), 150);
+    return () => clearTimeout(timer);
+  }, [view, playing]);
+
+  const rec = storms.find((s) => slugOf(s) === view.storm) ?? storms[0];
+  const hour = view.hour < 0 ? peakHour(rec) : Math.min(rec.t.length - 1, view.hour);
+  const { detector, mode, sigma, budget, tolerance } = view;
+  // Everything but the hour. It keeps its identity while the replay runs, so
+  // the whole-month scores are not worked out again on every frame.
+  const settings = useMemo<View>(
+    () => ({ storm: slugOf(rec), detector, mode, sigma, budget, tolerance, hour: DEFAULT_VIEW.hour }),
+    [rec, detector, mode, sigma, budget, tolerance],
+  );
+  const truth = useMemo(() => truthMask(rec, tolerance), [rec, tolerance]);
+  const flags = useMemo(() => flagsFor(rec, settings), [rec, settings]);
+  const cutoff = useMemo(() => cutoffFor(rec, settings), [rec, settings]);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Anomaly dashboard</h1>
-          <p className="mt-2 max-w-2xl text-muted-foreground">Move the cutoff and watch what each detector catches, and what it gets wrong.</p>
+    <div className="space-y-14">
+      <section aria-label="Replay" className="rounded-xl bg-card p-4 sm:p-6">
+        <div className="mb-6 grid gap-4 border-b pb-6 sm:grid-cols-2">
+          <Pick
+            label="Storm" value={settings.storm} onChange={(storm) => change({ storm, hour: DEFAULT_VIEW.hour })}
+            items={storms.map((s) => ({ value: slugOf(s), label: `${s.name}${/\d{4}/.test(s.name) ? "" : ` ${new Date(s.peak * 1000).getUTCFullYear()}`}` }))}
+          />
+          <Pick
+            label="Detector" value={detector} onChange={(next) => change({ detector: next })}
+            items={DETECTOR_KEYS.map((key) => ({ value: key, label: DETECTORS[key].label }))}
+          />
         </div>
-        <div className="flex gap-2">
-          {viewQuery({ ...view, storm: DEFAULT_VIEW.storm }) !== "" && (
-            <Button variant="outline" onClick={() => change({ ...DEFAULT_VIEW, storm: view.storm })}><RotateCcw aria-hidden />Reset settings</Button>
-          )}
-          <Glossary />
-        </div>
-      </div>
-      <Controls storms={storms} view={view} onChange={change} />
-      <Results storms={storms} view={useDeferredValue(view)} onChange={change} />
+        <Replay
+          key={settings.storm} rec={rec} detector={detector} flags={flags} truth={truth} tolerance={tolerance}
+          cutoff={cutoff} hour={hour} onHour={onHour} onPlaying={setPlaying}
+        />
+      </section>
+      <Scores rec={rec} view={settings} flags={flags} truth={truth} onChange={change} />
+      <Alerts rec={rec} view={settings} flags={flags} truth={truth} hour={useDeferredValue(hour)} />
+      <Comparison rec={rec} view={settings} flags={flags} truth={truth} onChange={change} />
     </div>
   );
 }
 
-function Results({ storms, view, onChange }: { storms: StormRecord[]; view: View; onChange: (patch: Partial<View>) => void }) {
-  const router = useRouter();
-  const rec = storms.find((s) => slugOf(s) === view.storm) ?? storms[0];
+interface Part { rec: StormRecord; view: View; flags: boolean[]; truth: boolean[] }
 
-  const truth = useMemo(() => truthMask(rec, view.tolerance), [rec, view.tolerance]);
-  const flags = useMemo(() => flagsFor(rec, view), [rec, view]);
-  const metrics = useMemo(() => metricsFor(rec, flags, truth), [rec, flags, truth]);
-  const counts = useMemo(() => flaggedHours(rec, flags, truth), [rec, flags, truth]);
+/** Alerts up to the replay hour. Later hours are masked first, so an alert still under way shows only what was known by then. */
+const Alerts = memo(function Alerts({ rec, view, flags, truth, hour }: Part & { hour: number }) {
   const rows = useMemo(
     () =>
-      episodesFor(rec, view.detector, flags, truth).map((e) => ({
+      episodesFor(rec, view.detector, flags.map((on, i) => on && i <= hour), truth).map((e) => ({
         ...e,
         time: rec.t[e.start],
-        href: `/anomaly/${viewQuery(view, { at: hourKey(rec.t[e.start]) })}`,
+        href: `/anomaly/${viewQuery({ ...view, hour }, { at: hourKey(rec.t[e.start]) })}`,
       })),
-    [rec, view, flags, truth],
+    [rec, view, flags, truth, hour],
   );
-  const compared = useMemo(
-    () =>
-      DETECTOR_KEYS.map((key) => {
-        const f = flagsFor(rec, { ...view, detector: key });
-        return { key, flags: f, metrics: metricsFor(rec, f, truth) };
-      }),
-    [rec, view, truth],
+  return (
+    <section>
+      <h2 className="text-2xl font-medium">Alerts so far</h2>
+      <p className="mt-1 mb-4 text-muted-foreground">Each is an unbroken run of flagged hours. Open one to see what set it off.</p>
+      <AnomalyTable key={`${view.storm}-${view.detector}`} rows={rows} ahead={hour < rec.t.length - 1} />
+    </section>
   );
+});
+
+const Scores = memo(function Scores({ rec, view, flags, truth, onChange }: Part & { onChange: (patch: Partial<View>) => void }) {
+  const metrics = useMemo(() => metricsFor(rec, flags, truth), [rec, flags, truth]);
+  const counts = useMemo(() => flaggedHours(rec, flags, truth), [rec, flags, truth]);
   // The published operating point for this storm and detector, so a moved
   // slider always has something to be compared with.
   const standard = useMemo(() => {
@@ -97,33 +131,38 @@ function Results({ storms, view, onChange }: { storms: StormRecord[]; view: View
     const score = scoreOf(rec, view.detector);
     return truth.filter((storm, i) => storm && score[i] === null).length;
   }, [rec, view.detector, truth]);
-  const select = useCallback(
-    (episode: Episode) => router.push(`/anomaly/${viewQuery(view, { at: hourKey(rec.t[episode.start]) })}`),
-    [router, view, rec],
-  );
-
+  const alerts = flags.filter((on, i) => on && !flags[i - 1]).length;
   const tiles = [
     { label: "Precision", value: fixed(metrics.precision), was: fixed(standard.precision), note: `${metrics.tp} of ${metrics.flagged} flagged hours were in the storm window` },
     { label: "Recall", value: fixed(metrics.recall), was: fixed(standard.recall), note: `${metrics.tp} of ${metrics.tp + metrics.fn} storm hours caught, at ±${view.tolerance}\u00a0h` },
     { label: "Quiet false alarms", value: percent(metrics.quietRate), was: percent(standard.quietRate), note: `${metrics.quietFlagged} of ${metrics.quiet} hours with Kp below 3, in or out of the storm window` },
-    { label: "Hours flagged", value: count(metrics.flagged), was: count(standard.flagged), note: `${percent(metrics.flagged / metrics.n)} of the month, in ${rows.length} anomalies` },
+    { label: "Hours flagged", value: count(metrics.flagged), was: count(standard.flagged), note: `${percent(metrics.flagged / metrics.n)} of the month, in ${alerts} alerts` },
   ];
 
   return (
-    <>
-      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="metrics">
+    <section className="space-y-8">
+      <div className="grid gap-x-14 gap-y-8 lg:grid-cols-[1fr_2fr]">
+        <div>
+          <h2 className="mb-5 text-2xl font-medium">The whole month, scored</h2>
+          <Controls view={view} onChange={onChange} />
+          {moved && (
+            <Button variant="outline" className="mt-4" onClick={() => onChange({ mode: DEFAULT_VIEW.mode, sigma: DEFAULT_VIEW.sigma, budget: DEFAULT_VIEW.budget, tolerance: DEFAULT_VIEW.tolerance })}><RotateCcw aria-hidden />Reset settings</Button>
+          )}
+        </div>
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-7" data-testid="metrics">
         {tiles.map((t) => (
-          <div key={t.label} className="rounded-2xl border bg-card p-4 sm:p-5">
+          <div key={t.label}>
             <dt className="text-sm text-muted-foreground">{t.label}</dt>
-            <dd className="mt-1 text-3xl font-semibold">{t.value}</dd>
+            <dd className="mt-1 text-4xl font-medium font-stretch-[112%]">{t.value}</dd>
             <dd className="mt-1 text-sm text-muted-foreground">{t.note}</dd>
             {moved && <dd className="mt-2 text-sm">Default settings: {t.was}</dd>}
           </div>
         ))}
-      </dl>
+        </dl>
+      </div>
 
       {unscored > 0 && (
-        <p className="flex gap-3 rounded-2xl border border-warn/40 bg-card p-4 text-sm" data-testid="unscored">
+        <p className="flex gap-3 rounded-xl border border-warn/40 bg-card p-4 text-sm" data-testid="unscored">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
           <span>
             Isolation Forest could not score {unscored} of the {metrics.tp + metrics.fn} storm hours, because a reading was
@@ -133,28 +172,21 @@ function Results({ storms, view, onChange }: { storms: StormRecord[]; view: View
       )}
 
       <FlagBreakdown counts={counts} metrics={metrics} />
+    </section>
+  );
+});
 
-      <Card>
-        <CardHeader>
-          <CardTitle><h2 className="text-lg">{rec.name}, {day(rec.t[0])} to {day(rec.t.at(-1)!)} {new Date(rec.peak * 1000).getUTCFullYear()}</h2></CardTitle>
-          <CardDescription>Hours that reach the cutoff are flagged. Select one to open it. Gaps are missing readings.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <StormChart
-            key={rec.name} rec={rec} detector={view.detector} flags={flags} episodes={rows}
-            cutoff={cutoffFor(rec, view)} tolerance={view.tolerance} onSelect={select}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle><h2 className="text-lg">Anomalies</h2></CardTitle>
-          <CardDescription>Each row is an unbroken run of flagged hours.</CardDescription>
-        </CardHeader>
-        <CardContent><AnomalyTable key={`${view.storm}-${view.detector}`} rows={rows} /></CardContent>
-      </Card>
-
+const Comparison = memo(function Comparison({ rec, view, flags, truth, onChange }: Part & { onChange: (patch: Partial<View>) => void }) {
+  const metrics = useMemo(() => metricsFor(rec, flags, truth), [rec, flags, truth]);
+  const compared = useMemo(
+    () =>
+      DETECTOR_KEYS.map((key) => {
+        const f = flagsFor(rec, { ...view, detector: key });
+        return { key, flags: f, metrics: metricsFor(rec, f, truth) };
+      }),
+    [rec, view, truth],
+  );
+  return (
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -207,12 +239,12 @@ function Results({ storms, view, onChange }: { storms: StormRecord[]; view: View
           </CardContent>
         </Card>
       </div>
-    </>
   );
-}
+});
 
-function Glossary() {
+export function Glossary() {
   const terms = [
+    ["Detector", "Each one learns what normal looks like from the hours in its name: the first half of the month, the quiet hours, or every hour."],
     ["Threshold (σ)", "How many standard deviations from quiet conditions a reading must be before the baseline flags it."],
     ["Alert budget", "Flag exactly this many hours, taking the highest scores first. It lets two detectors be compared fairly."],
     ["Storm window", "Hours this close to the catalogued storm peak count as storm hours. A wider window changes the scores without changing the detector."],

@@ -4,15 +4,19 @@ import { DETECTOR_KEYS, type DetectorKey, type Settings } from "./evaluation";
 // threshold that produced it and Back restores the view.
 export interface View extends Settings {
   storm: string;
+  /** Hour of the month the replay is on. Below zero means the catalogued storm peak. */
+  hour: number;
 }
 
 export const DEFAULT_VIEW: View = {
-  storm: "halloween-storms",
-  detector: "spc_cal",
+  // The pair the home page headline is about.
+  storm: "st-patrick-s-day",
+  detector: "if_quiet",
   mode: "default",
   sigma: 3,
   budget: 120,
   tolerance: 24,
+  hour: -1,
 };
 
 export const LIMITS = {
@@ -36,6 +40,7 @@ export function parseView(params: URLSearchParams): View {
     sigma: num("sigma"),
     budget: Math.round(num("budget")),
     tolerance: num("tolerance"),
+    hour: /^\d{1,3}$/.test(params.get("hour") ?? "") ? Number(params.get("hour")) : DEFAULT_VIEW.hour,
   };
 }
 

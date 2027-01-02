@@ -6,7 +6,7 @@ const pages = {
   home: "/",
   dashboard: "/dashboard/",
   "dashboard-forest": "/dashboard/?detector=if_all&mode=budget",
-  anomaly: "/anomaly/?at=2003-10-29T06",
+  anomaly: "/anomaly/?storm=halloween-storms&detector=spc_cal&at=2003-10-29T06",
   about: "/about/",
 };
 const browser = await chromium.launch();

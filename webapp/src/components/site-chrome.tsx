@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { REPO } from "@/lib/site";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard" },
+  { href: "/dashboard", label: "Replay" },
   { href: "/about", label: "About" },
 ];
 

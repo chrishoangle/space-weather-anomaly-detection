@@ -40,7 +40,7 @@ export default function Home() {
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href={`/dashboard/?storm=${slugOf(march)}&detector=if_quiet`} className={buttonVariants({ size: "lg" })}>
-              Explore this storm
+              Replay the storm
             </Link>
             <Link href="/about" className={buttonVariants({ size: "lg", variant: "outline" })}>
               How it works

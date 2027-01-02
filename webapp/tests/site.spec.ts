@@ -35,14 +35,14 @@ test("hero page loads", async ({ page }) => {
   for (const value of ["0.661", "0.136", "15.6"])
     await expect(numbers.locator("[aria-hidden]").getByText(value, { exact: true }).first()).toBeVisible({ timeout: 2500 });
   await expect(page.getByText("With both forced to the same alert budget")).toContainText("0.141 to 0.048");
-  await page.getByRole("link", { name: "Explore this storm" }).click();
-  await expect(page).toHaveURL(/\/dashboard\/\?storm=st-patrick-s-day&detector=if_quiet/);
+  await page.getByRole("link", { name: "Replay the storm" }).click();
+  await expect(page.getByRole("combobox", { name: "Storm" })).toContainText("St. Patrick's Day 2015");
   await expect(page.getByTestId("metrics")).toContainText("261");
 });
 
 test("nothing covers the hero buttons", async ({ page }) => {
   await page.goto("/");
-  for (const name of ["Explore this storm", "How it works"])
+  for (const name of ["Replay the storm", "How it works"])
     await page.getByRole("link", { name }).click({ trial: true, timeout: 3000 });
 });
 
@@ -72,94 +72,123 @@ test("with reduced motion the film waits to be asked", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Pause film" })).toBeVisible();
 });
 
-test("dashboard renders charts and the published metrics", async ({ page }) => {
-  await page.goto("/dashboard/");
-  const chart = page.getByTestId("storm-chart");
-  await expect(chart.locator("svg.recharts-surface")).toHaveCount(6);
-  await expect(chart.locator("path.recharts-line-curve").first()).toBeVisible();
+// October 2003 with the 3 sigma baseline, whose published scores the tests below quote.
+const OCTOBER = "/dashboard/?storm=halloween-storms&detector=spc_cal";
+const hourSlider = (page: Page) => page.getByRole("slider", { name: "Hour of the month" });
+
+test("the dashboard shows the replay and the published metrics", async ({ page }) => {
+  await page.goto(OCTOBER);
+  await expect(page.getByTestId("traces").locator("svg")).toHaveCount(12); // six readings, each faint and bright
   // reports/detector_comparison_per_window.csv, October 2003, SPC calendar.
   await expect(page.getByTestId("metrics")).toContainText("0.271");
   await expect(page.getByTestId("metrics")).toContainText("0.469");
   await expect(page.getByTestId("breakdown")).toContainText("38 of the 62 false alarms");
   await expect(page.getByRole("heading", { name: "Compare detectors" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Precision against recall" })).toBeVisible();
+  await expect(page.locator("svg.recharts-surface")).toHaveCount(1);
 });
 
-test("the chart zooms by button and by dragging", async ({ page, isMobile }) => {
+test("the replay opens at the storm and counts only what has passed", async ({ page }) => {
   await page.goto("/dashboard/");
-  const chart = page.getByTestId("storm-chart");
-  await expect(chart).toContainText("11 Oct");
-  await page.getByRole("button", { name: "Around the storm" }).click();
-  await expect(chart).not.toContainText("11 Oct");
-  await page.getByRole("button", { name: "Whole month" }).click();
-  await expect(chart).toContainText("11 Oct");
-  if (isMobile) return; // Touch drags scroll the page.
-  const plot = chart.locator("svg.recharts-surface").first();
-  await plot.scrollIntoViewIfNeeded();
-  const box = (await plot.boundingBox())!;
-  await page.mouse.move(box.x + box.width * 0.6, box.y + 60);
+  await expect(page.getByTestId("clock")).toContainText("17 Mar, 22:00");
+  const soFar = page.getByTestId("so-far");
+  await expect(soFar).toContainText("123");
+  // The alert under way is 19 hours old at this point, and 37 once it is over.
+  await expect(page.getByTestId("anomaly-table").getByRole("row").nth(1)).toContainText("17 Mar, 04:00");
+  await expect(page.getByTestId("anomaly-table").getByRole("row").nth(1)).toContainText("19");
+  await hourSlider(page).press("End");
+  await expect(page.getByTestId("clock")).toContainText("31 Mar, 23:00");
+  await expect(soFar).toContainText("261");
+  await expect(soFar).toContainText("44");
+  await hourSlider(page).press("Home");
+  await expect(page.getByTestId("clock")).toContainText("1 Mar, 00:00");
+  await hourSlider(page).press("ArrowRight");
+  await expect(page.getByTestId("clock")).toContainText("1 Mar, 01:00");
+});
+
+test("the replay plays, pauses and stops at the end of the month", async ({ page }) => {
+  await page.goto("/dashboard/?hour=0");
+  const hour = async () => Number(await hourSlider(page).getAttribute("aria-valuenow"));
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(hour).toBeGreaterThan(20);
+  await page.getByRole("button", { name: "Pause" }).click();
+  const stopped = await hour();
+  await page.waitForTimeout(300);
+  expect(await hour()).toBe(stopped);
+  await expect(page).toHaveURL(new RegExp(`hour=${stopped}$`));
+  await hourSlider(page).press("End");
+  await page.getByRole("button", { name: "Back a day" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play again" })).toBeVisible();
+  expect(await hour()).toBe(743);
+});
+
+test("with reduced motion the replay steps a day at a time", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/?hour=0");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(hourSlider(page)).toHaveAttribute("aria-valuenow", "24");
+  await expect(hourSlider(page)).toHaveAttribute("aria-valuenow", "48");
+});
+
+test("dragging across the charts moves through time", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Touch drags scroll the page.");
+  await page.goto("/dashboard/?hour=0");
+  const box = (await page.getByTestId("traces").boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.25, box.y + 60);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.8, box.y + 60, { steps: 8 });
+  await page.mouse.move(box.x + box.width * 0.5, box.y + 60, { steps: 6 });
   await page.mouse.up();
-  await expect(chart).not.toContainText("11 Oct");
-  await expect(page).toHaveURL(/\/dashboard\//); // A drag must not open an anomaly.
+  await expect(page.getByTestId("clock")).toContainText("16 Mar, 12:00");
 });
 
-test("the outcome filter narrows the anomaly list", async ({ page }) => {
-  await page.goto("/dashboard/");
-  await page.getByRole("button", { name: "Quiet false alarm 1" }).click();
-  await expect(page.getByTestId("anomaly-table").getByRole("link")).toHaveCount(1);
+test("type and severity filters narrow the alerts", async ({ page }) => {
+  await page.goto(`${OCTOBER}&hour=743`);
+  const shown = page.getByTestId("anomaly-table").getByRole("link");
+  await page.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "Quiet false alarm" }).click();
+  await expect(shown).toHaveCount(1);
+  await page.getByRole("combobox", { name: "Severity" }).click();
+  await page.getByRole("option", { name: "Kp 7 or higher" }).click();
+  await expect(page.getByText("No alerts match. Change the filters.")).toBeVisible();
 });
 
 test("comparing on a shared budget switches every detector", async ({ page }) => {
-  await page.goto("/dashboard/");
+  await page.goto(OCTOBER);
   await page.getByRole("button", { name: "Give all four the same alert budget" }).click();
   await expect(page.getByText("Each flags 90 hours")).toBeVisible();
-  await page.getByRole("button", { name: /^Isolation Forest, all data/ }).click();
+  await page.getByRole("button", { name: /^Isolation Forest, all hours/ }).click();
   await expect(page).toHaveURL(/detector=if_all&mode=budget&budget=90/);
   await expect(page.getByTestId("unscored")).toContainText("41 of the 49 storm hours");
   await expect(page.getByTestId("metrics")).toContainText("Default settings: 0.113");
   await page.getByRole("button", { name: "Reset settings" }).click();
-  await expect(page.getByTestId("metrics")).toContainText("0.271");
+  await expect(page.getByTestId("metrics")).toContainText("0.113"); // same detector, its own cutoff
+  await expect(page).toHaveURL(/detector=if_all$/);
 });
 
 test("clicking an anomaly opens its detail, and Back restores the view", async ({ page }) => {
-  await page.goto("/dashboard/?storm=gannon-storm&sigma=2.5");
+  await page.goto("/dashboard/?storm=gannon-storm&detector=spc_cal&sigma=2.5&hour=700");
   const link = page.getByTestId("anomaly-table").getByRole("link").first();
   const start = (await link.innerText()).trim();
   await link.click();
   await expect(page).toHaveURL(/\/anomaly\/\?.*at=2024-05/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(start.split(",")[0]);
   await expect(page.getByRole("heading", { name: "What set it off" })).toBeVisible();
-  await page.getByRole("link", { name: "Back to dashboard" }).click();
-  await expect(page).toHaveURL(/storm=gannon-storm&sigma=2.5/);
+  await page.getByRole("link", { name: "Back to the replay" }).click();
+  await expect(page).toHaveURL(/storm=gannon-storm&detector=spc_cal&sigma=2.5&hour=700/);
   await expect(page.getByRole("slider", { name: "Threshold" })).toHaveValue("2.5");
 });
 
-test("clicking a flagged stretch of the chart opens it", async ({ page }) => {
-  await page.goto("/dashboard/");
-  const chart = page.getByTestId("storm-chart");
-  await expect(chart).toContainText("Drag across it to zoom");
-  const before = (await chart.boundingBox())!.height;
-  const dot = chart.locator("circle").first();
-  await dot.hover({ force: true });
-  await expect(chart).toContainText("5 Oct, ");
-  // The readout must not push the chart away from the pointer.
-  expect((await chart.boundingBox())!.height).toBe(before);
-  await dot.click({ force: true });
-  await expect(page).toHaveURL(/\/anomaly\/\?at=2003-10/);
-});
-
 test("changing the detector and threshold rescores and updates the address", async ({ page }) => {
-  await page.goto("/dashboard/");
+  await page.goto(OCTOBER);
   await page.getByRole("combobox", { name: "Detector" }).click();
-  await page.getByRole("option", { name: "Isolation Forest, Kp<3 rows" }).click();
+  await page.getByRole("option", { name: "Isolation Forest, quiet hours" }).click();
   await expect(page.getByTestId("metrics")).toContainText("207");
   await page.getByRole("button", { name: "Alert budget", exact: true }).click();
   await expect(page.getByTestId("metrics")).toContainText("120");
   await page.getByRole("slider", { name: "Hours to flag" }).press("ArrowRight");
   await expect(page.getByTestId("metrics")).toContainText("130");
-  await expect(page).toHaveURL(/detector=if_quiet&mode=budget&budget=130/);
+  await expect(page).toHaveURL(/storm=halloween-storms&mode=budget&budget=130/);
 });
 
 test("a bad anomaly link explains itself", async ({ page }) => {
@@ -187,7 +216,7 @@ test("the live monitor refuses to repeat a stale verdict", async ({ page }) => {
   await expect(page.getByTestId("live-status")).not.toContainText("nothing anomalous");
 });
 
-for (const path of ["/", "/dashboard/", "/anomaly/?at=2003-10-29T06", "/about/"]) {
+for (const path of ["/", "/dashboard/", "/anomaly/?storm=halloween-storms&detector=spc_cal&at=2003-10-29T06", "/about/"]) {
   test(`${path} has no accessibility violations or sideways scroll`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator("[aria-busy=true]")).toHaveCount(0);

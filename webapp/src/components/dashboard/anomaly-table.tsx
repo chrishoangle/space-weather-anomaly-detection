@@ -7,6 +7,7 @@ import {
   rowSortingFeature, sortFns, tableFeatures, useTable,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { Pick } from "@/components/dashboard/pick";
 import { OutcomeBadge } from "@/components/outcome-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -30,7 +31,7 @@ const RANK: Record<Outcome, number> = { storm: 0, uncatalogued: 1, unsettled: 2,
 
 const columns = helper.columns([
   helper.accessor("time", {
-    header: "Start (UTC)",
+    header: "Started (UTC)",
     cell: ({ row }) => (
       <Link href={row.original.href} className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
         {shortStamp(row.original.time)}
@@ -38,49 +39,59 @@ const columns = helper.columns([
     ),
   }),
   helper.accessor((r) => RANK[r.outcome], {
-    id: "outcome", header: "Outcome", cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} />,
+    id: "outcome", header: "Type", cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} />,
   }),
   helper.accessor("hours", { header: "Hours", cell: (c) => c.getValue() }),
   helper.accessor("peakScore", { header: "Peak score", cell: (c) => fixed(c.getValue(), 2) }),
   helper.accessor((r) => r.maxKp ?? -1, {
-    id: "maxKp", header: "Max Kp", cell: ({ row }) => row.original.maxKp?.toFixed(1) ?? "no data",
+    id: "maxKp", header: "Highest Kp", cell: ({ row }) => row.original.maxKp?.toFixed(1) ?? "no data",
   }),
   helper.accessor((r) => (r.driver ? FEATURES[r.driver].label : ""), {
-    id: "driver", header: "Driven by", cell: (c) => c.getValue() || "Not attributable",
+    id: "driver", header: "Set off by", cell: (c) => c.getValue() || "Not given",
   }),
 ]);
 
-export function AnomalyTable({ rows }: { rows: AnomalyRow[] }) {
-  const [only, setOnly] = useState<Outcome | null>(null);
-  const kinds = (Object.keys(RANK) as Outcome[])
-    .map((outcome) => ({ outcome, total: rows.filter((r) => r.outcome === outcome).length }))
-    .filter((k) => k.total > 0);
-  // Moving the threshold can empty the chosen kind, which would leave a blank table.
-  const active = kinds.some((k) => k.outcome === only) ? only : null;
-  const visible = useMemo(() => (active ? rows.filter((r) => r.outcome === active) : rows), [rows, active]);
+const SEVERITY = [
+  { value: "0", label: "Any Kp" },
+  { value: "3", label: "Kp 3 or higher" },
+  { value: "5", label: "Kp 5 or higher" },
+  { value: "7", label: "Kp 7 or higher" },
+];
+const TYPES = [
+  { value: "all", label: "All types" },
+  ...(Object.keys(RANK) as Outcome[]).map((value) => ({ value, label: OUTCOMES[value].label })),
+];
+
+/** Alerts raised up to the replay hour. `ahead` says whether moving on could add more. */
+export function AnomalyTable({ rows, ahead }: { rows: AnomalyRow[]; ahead: boolean }) {
+  const [type, setType] = useState("all");
+  const [kp, setKp] = useState("0");
+  const visible = useMemo(
+    () => rows.filter((r) => (type === "all" || r.outcome === type) && (r.maxKp ?? 0) >= Number(kp)),
+    [rows, type, kp],
+  );
   const table = useTable({
     features, columns, data: visible,
-    initialState: { pagination: { pageIndex: 0, pageSize: 8 }, sorting: [{ id: "time", desc: false }] },
+    initialState: { pagination: { pageIndex: 0, pageSize: 8 }, sorting: [{ id: "time", desc: true }] },
   });
   const pages = table.getPageCount();
   const page = table.state.pagination.pageIndex;
 
-  if (!rows.length) {
-    return <p className="py-10 text-center text-muted-foreground">Nothing is flagged at this threshold. Lower sigma to see anomalies.</p>;
-  }
   return (
     <div>
-      <div role="group" aria-label="Filter by outcome" className="mb-3 flex flex-wrap gap-2">
-        <Button variant={active ? "outline" : "secondary"} aria-pressed={!active} onClick={() => setOnly(null)}>All {rows.length}</Button>
-        {kinds.map(({ outcome, total }) => (
-          <Button
-            key={outcome} variant={active === outcome ? "secondary" : "outline"} aria-pressed={active === outcome}
-            onClick={() => setOnly(outcome)}
-          >
-            {OUTCOMES[outcome].label} {total}
-          </Button>
-        ))}
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+        <p className="text-sm text-muted-foreground" data-testid="alert-count">{visible.length} of {rows.length} shown</p>
+        <div className="grid w-full grid-cols-2 gap-3 sm:w-96">
+          <Pick label="Type" value={type} items={TYPES} onChange={setType} />
+          <Pick label="Severity" value={kp} items={SEVERITY} onChange={setKp} />
+        </div>
       </div>
+      {!visible.length ? (
+        <p className="border-t py-10 text-center text-muted-foreground">
+          {ahead ? "No alerts match by this hour. Move the replay forward" : rows.length ? "No alerts match. Change the filters" : "No alerts. Lower the cutoff"}
+          {ahead && rows.length > 0 && ", or change the filters"}.
+        </p>
+      ) : (
       <Table data-testid="anomaly-table">
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
@@ -114,6 +125,7 @@ export function AnomalyTable({ rows }: { rows: AnomalyRow[] }) {
           ))}
         </TableBody>
       </Table>
+      )}
       {pages > 1 && (
         <div className="mt-4 flex items-center justify-end gap-3 text-sm text-muted-foreground">
           <span>Page {page + 1} of {pages}</span>

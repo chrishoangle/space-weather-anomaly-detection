@@ -43,7 +43,7 @@ function Detail({ rec, view, at }: { rec: StormRecord; view: View; at: string | 
       <div className="rounded-2xl border bg-card p-8">
         <h1 className="text-2xl font-semibold">No anomaly starts at that hour</h1>
         <p className="mt-2 text-muted-foreground">The link may be incomplete, or this threshold does not flag that hour.</p>
-        <Link href={back} className={buttonVariants({ className: "mt-6" })}>Open the dashboard</Link>
+        <Link href={back} className={buttonVariants({ className: "mt-6" })}>Open the replay</Link>
       </div>
     );
   }
@@ -63,7 +63,7 @@ function Detail({ rec, view, at }: { rec: StormRecord; view: View; at: string | 
   return (
     <motion.div key={at} initial={{ y: 10 }} animate={{ y: 0 }} transition={{ duration: 0.3, ease: "easeOut" }} className="space-y-6">
       <div>
-        <Link href={back} className="inline-flex min-h-11 items-center gap-2 text-sm text-primary"><ArrowLeft className="size-4" aria-hidden />Back to dashboard</Link>
+        <Link href={back} className="inline-flex min-h-11 items-center gap-2 text-sm text-primary"><ArrowLeft className="size-4" aria-hidden />Back to the replay</Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-semibold tracking-tight">{stamp(rec.t[e.start])} UTC</h1>
           <OutcomeBadge outcome={e.outcome} />
