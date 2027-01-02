@@ -86,7 +86,7 @@ export const Telemetry = memo(function Telemetry({
         <li className="flex items-center gap-2"><i className="h-0.5 w-5 bg-signal" />Measured</li>
         <li className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{ background: color }} />Flagged hour</li>
         {band[1] > band[0] && <li className="flex items-center gap-2"><i className="h-4 w-5 rounded-sm bg-storm/25" />Storm window (±{tolerance} h)</li>}
-        {focus && <li className="flex items-center gap-2"><i className="h-4 w-5 rounded-sm border border-foreground/60" />This anomaly</li>}
+        {focus && <li className="flex items-center gap-2"><i className="h-4 w-5 rounded-sm border border-foreground/60" />This alert</li>}
       </ul>
       <div ref={setSlot} className="my-3 h-30 overflow-hidden rounded-lg bg-background/60 px-3 py-2 font-mono text-xs leading-6 text-muted-foreground sm:h-16 lg:h-10" />
 

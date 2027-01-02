@@ -172,7 +172,8 @@ test("clicking an anomaly opens its detail, and Back restores the view", async (
   const start = (await link.innerText()).trim();
   await link.click();
   await expect(page).toHaveURL(/\/anomaly\/\?.*at=2024-05/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(start.split(",")[0]);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("of alerts, set off by");
+  await expect(page.getByText(`From ${start} to`)).toBeVisible();
   await expect(page.getByRole("heading", { name: "What set it off" })).toBeVisible();
   await page.getByRole("link", { name: "Back to the replay" }).click();
   await expect(page).toHaveURL(/storm=gannon-storm&detector=spc_cal&sigma=2.5&hour=700/);
@@ -222,9 +223,18 @@ test("opening an alert works while the replay is playing", async ({ page }) => {
   await expect(page).toHaveURL(/\/anomaly\//);
 });
 
+test("the March 2015 storm alert reports the published readings", async ({ page }) => {
+  await page.goto("/anomaly/?detector=spc_cal&at=2015-03-17T05");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("25 hours of alerts, set off by the magnetic field");
+  await expect(page.getByText("Alert 8 of 14 this month")).toBeVisible();
+  await expect(page.getByText("+12.1σ")).toBeVisible();
+  await page.getByRole("link", { name: "Next alert" }).click();
+  await expect(page.getByText("Alert 9 of 14 this month")).toBeVisible();
+});
+
 test("a bad anomaly link explains itself", async ({ page }) => {
   await page.goto("/anomaly/?at=1999-01-01T00");
-  await expect(page.getByRole("heading", { name: "No anomaly starts at that hour" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No alert starts at that hour" })).toBeVisible();
 });
 
 test("about page is accessible from the navigation", async ({ page }) => {
